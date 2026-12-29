@@ -12,10 +12,12 @@ from google import genai
 from app.ats_engine import adapt_cv_to_job, compute_ats_analysis
 from app.config import get_gemini_api_key, get_gemini_model, get_public_settings, save_settings
 from app.database import (
+    close_pool,
     create_cv_version,
     delete_cv_version,
     get_cv_version,
     get_dashboard_stats,
+    get_db_status,
     get_master_profile,
     init_db,
     list_cv_versions,
@@ -34,14 +36,21 @@ STATIC_DIR = BASE_DIR / "static"
 async def lifespan(_app: FastAPI):
     init_db()
     yield
+    close_pool()
 
 
-app = FastAPI(title="Newton ATS - Adaptador de Currículum", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Newton ATS - Adaptador de Currículum", version="2.0.0", lifespan=lifespan)
 
 
 @app.get("/health")
-def health_check() -> Dict[str, str]:
-    return {"status": "ok"}
+def health_check() -> Dict[str, Any]:
+    db = get_db_status()
+    return {"status": "ok" if db.get("conectado") else "degraded", "database": db}
+
+
+@app.get("/api/db-status")
+def api_db_status() -> Dict[str, Any]:
+    return get_db_status()
 
 
 @app.get("/api/dashboard")
@@ -278,6 +287,44 @@ def api_update_settings(payload: SettingsUpdate) -> Dict[str, Any]:
     return {"mensaje": "Configuración guardada localmente en tu equipo.", "configuracion": updated}
 
 
+@app.get("/api/settings/models")
+def api_list_gemini_models() -> Dict[str, Any]:
+    api_key = get_gemini_api_key()
+    if not api_key:
+        raise HTTPException(
+            status_code=400,
+            detail="Primero guarda tu API Key de Gemini para consultar los modelos disponibles.",
+        )
+    try:
+        client = genai.Client(api_key=api_key)
+        excluded = ("embedding", "image", "nano-banana", "veo", "imagen", "tts", "audio", "aqa")
+        detected = []
+        for m in client.models.list():
+            name = (getattr(m, "name", "") or "").replace("models/", "").strip()
+            actions = getattr(m, "supported_actions", None) or []
+            low = name.lower()
+            if not name or "gemini" not in low:
+                continue
+            if any(bad in low for bad in excluded):
+                continue
+            if actions and "generateContent" not in actions:
+                continue
+            detected.append({"id": name, "label": name})
+        if not detected:
+            raise HTTPException(
+                status_code=404,
+                detail="No se encontraron modelos de texto compatibles para esta API Key.",
+            )
+        return {"modelos": detected, "total": len(detected)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No se pudieron consultar los modelos: {_friendly_gemini_error(exc)}.",
+        )
+
+
 @app.post("/api/settings/test-gemini")
 def api_test_gemini() -> Dict[str, Any]:
     api_key = get_gemini_api_key()
@@ -300,9 +347,10 @@ def api_test_gemini() -> Dict[str, Any]:
             "mensaje": f"Conexión exitosa con {model}. Respuesta: {reply[:40]}",
         }
     except Exception as exc:
+        safe_detail = str(exc).replace(api_key, "[OCULTA]")[:240]
         raise HTTPException(
             status_code=400,
-            detail=f"No se pudo conectar: {_friendly_gemini_error(exc)}.",
+            detail=f"No se pudo conectar con {model}: {_friendly_gemini_error(exc)}. ({safe_detail})",
         )
 
 

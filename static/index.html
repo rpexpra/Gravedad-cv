@@ -586,7 +586,11 @@
               </div>
               <div class="field full">
                 <label>Modelo de Gemini</label>
-                <select id="cfg_model"></select>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                  <select id="cfg_model" style="flex:1; min-width:240px;"></select>
+                  <button type="button" class="btn btn-ghost" id="btnDetectModels">Detectar modelos de mi clave</button>
+                </div>
+                <span class="hint-line">Pulsa "Detectar modelos de mi clave" para cargar los modelos exactos habilitados por Google para tu API Key.</span>
               </div>
             </div>
 
@@ -596,6 +600,17 @@
               <button class="btn btn-danger" id="btnClearKey">Borrar API Key</button>
             </div>
             <div id="testGeminiResult" class="notice mt-16" style="display:none;"></div>
+          </div>
+
+          <div class="card mt-20" style="max-width:740px;">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Base de Datos Oracle 19c</div>
+                <div class="card-subtitle">Almacenamiento persistente de tu Perfil Maestro e historial de currículums ATS.</div>
+              </div>
+              <span class="badge badge-info" id="dbStatusBadge">Verificando...</span>
+            </div>
+            <div class="profile-check-list" id="dbStatusDetails"></div>
           </div>
 
           <div class="card mt-20" style="max-width:740px;">

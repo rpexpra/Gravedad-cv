@@ -1,64 +1,182 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from app.config import DB_PATH
+import oracledb
+
+from app.config import get_oracle_config
+
+# Retornar CLOBs directamente como cadenas str de Python (sin objetos LOB)
+oracledb.defaults.fetch_lobs = False
+
+_pool: Optional[oracledb.ConnectionPool] = None
 
 
-def _connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+def _build_dsn(cfg: Dict[str, Any]) -> str:
+    return oracledb.makedsn(
+        cfg["host"],
+        int(cfg["port"]),
+        service_name=cfg["service_name"],
+    )
+
+
+def get_pool() -> oracledb.ConnectionPool:
+    global _pool
+    if _pool is not None:
+        return _pool
+    cfg = get_oracle_config()
+    if not cfg["password"]:
+        raise RuntimeError(
+            "Falta ORACLE_PASSWORD en el archivo local .env. "
+            "Revisa .env.example para configurar la conexión a Oracle 19c."
+        )
+    _pool = oracledb.create_pool(
+        user=cfg["user"],
+        password=cfg["password"],
+        dsn=_build_dsn(cfg),
+        min=1,
+        max=6,
+        increment=1,
+    )
+    return _pool
+
+
+def close_pool() -> None:
+    global _pool
+    if _pool is not None:
+        try:
+            _pool.close(force=True)
+        except Exception:
+            pass
+        _pool = None
+
+
+def _table_exists(cur: oracledb.Cursor, table_name: str) -> bool:
+    cur.execute(
+        "SELECT COUNT(*) FROM user_tables WHERE table_name = :tname",
+        {"tname": table_name.upper()},
+    )
+    return int(cur.fetchone()[0]) > 0
+
+
+def _index_exists(cur: oracledb.Cursor, index_name: str) -> bool:
+    cur.execute(
+        "SELECT COUNT(*) FROM user_indexes WHERE index_name = :iname",
+        {"iname": index_name.upper()},
+    )
+    return int(cur.fetchone()[0]) > 0
 
 
 def init_db() -> None:
-    with _connect() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS master_profile (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
-                data_json TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS cv_versions (
-                id TEXT PRIMARY KEY,
-                titulo_puesto TEXT NOT NULL,
-                empresa TEXT NOT NULL DEFAULT '',
-                descripcion_puesto TEXT NOT NULL,
-                contenido_json TEXT NOT NULL,
-                antes_json TEXT NOT NULL,
-                analisis_json TEXT NOT NULL,
-                puntaje_ats INTEGER NOT NULL DEFAULT 0,
-                usado_gemini INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            )
-            """
-        )
+    """Crea de forma idempotente las tablas e índices necesarios en Oracle 19c."""
+    pool = get_pool()
+    with pool.acquire() as conn:
+        with conn.cursor() as cur:
+            if not _table_exists(cur, "MASTER_PROFILE"):
+                cur.execute(
+                    """
+                    CREATE TABLE MASTER_PROFILE (
+                        ID         NUMBER(10) NOT NULL,
+                        DATA_JSON  CLOB NOT NULL CHECK (DATA_JSON IS JSON),
+                        UPDATED_AT VARCHAR2(30) NOT NULL,
+                        CONSTRAINT PK_MASTER_PROFILE PRIMARY KEY (ID),
+                        CONSTRAINT CHK_MASTER_PROFILE_ID CHECK (ID = 1)
+                    )
+                    """
+                )
+            if not _table_exists(cur, "CV_VERSIONS"):
+                cur.execute(
+                    """
+                    CREATE TABLE CV_VERSIONS (
+                        ID                 VARCHAR2(32) NOT NULL,
+                        TITULO_PUESTO      VARCHAR2(300) NOT NULL,
+                        EMPRESA            VARCHAR2(250),
+                        DESCRIPCION_PUESTO CLOB,
+                        CONTENIDO_JSON     CLOB NOT NULL CHECK (CONTENIDO_JSON IS JSON),
+                        ANTES_JSON         CLOB NOT NULL CHECK (ANTES_JSON IS JSON),
+                        ANALISIS_JSON      CLOB NOT NULL CHECK (ANALISIS_JSON IS JSON),
+                        PUNTAJE_ATS        NUMBER(5) DEFAULT 0 NOT NULL,
+                        USADO_GEMINI       NUMBER(1) DEFAULT 0 NOT NULL,
+                        CREATED_AT         VARCHAR2(30) NOT NULL,
+                        UPDATED_AT         VARCHAR2(30) NOT NULL,
+                        CONSTRAINT PK_CV_VERSIONS PRIMARY KEY (ID),
+                        CONSTRAINT CHK_CV_USADO_GEMINI CHECK (USADO_GEMINI IN (0, 1))
+                    )
+                    """
+                )
+            if not _index_exists(cur, "IDX_CV_VERSIONS_UPDATED"):
+                cur.execute(
+                    "CREATE INDEX IDX_CV_VERSIONS_UPDATED ON CV_VERSIONS (UPDATED_AT DESC, CREATED_AT DESC)"
+                )
         conn.commit()
+
+
+def get_db_status() -> Dict[str, Any]:
+    cfg = get_oracle_config()
+    try:
+        pool = get_pool()
+        with pool.acquire() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT USER,
+                           SYS_CONTEXT('USERENV', 'CON_NAME'),
+                           (SELECT COUNT(*) FROM MASTER_PROFILE),
+                           (SELECT COUNT(*) FROM CV_VERSIONS)
+                    FROM DUAL
+                    """
+                )
+                row = cur.fetchone()
+        return {
+            "conectado": True,
+            "motor": "Oracle Database 19c",
+            "host": cfg["host"],
+            "puerto": cfg["port"],
+            "instancia": row[1] or cfg["service_name"],
+            "usuario": row[0] or cfg["user"],
+            "perfiles": int(row[2] or 0),
+            "versiones_cv": int(row[3] or 0),
+        }
+    except Exception as exc:
+        return {
+            "conectado": False,
+            "motor": "Oracle Database 19c",
+            "host": cfg["host"],
+            "puerto": cfg["port"],
+            "instancia": cfg["service_name"],
+            "usuario": cfg["user"],
+            "error": str(exc),
+        }
 
 
 def _now_iso() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _as_json(value: Any) -> Dict[str, Any]:
+    """oracledb puede retornar columnas CHECK (IS JSON) ya decodificadas como dict."""
+    if isinstance(value, dict):
+        return value
+    if value is None:
+        return {}
+    return json.loads(value)
+
+
 def get_master_profile() -> Optional[Dict[str, Any]]:
-    with _connect() as conn:
-        row = conn.execute(
-            "SELECT data_json, updated_at FROM master_profile WHERE id = 1"
-        ).fetchone()
+    pool = get_pool()
+    with pool.acquire() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT DATA_JSON, UPDATED_AT FROM MASTER_PROFILE WHERE ID = 1"
+            )
+            row = cur.fetchone()
     if not row:
         return None
-    data = json.loads(row["data_json"])
-    data["updated_at"] = row["updated_at"]
+    data = _as_json(row[0])
+    data["updated_at"] = row[1]
     return data
 
 
@@ -67,17 +185,24 @@ def save_master_profile(profile_dict: Dict[str, Any]) -> Dict[str, Any]:
     clean = dict(profile_dict)
     clean["updated_at"] = now
     payload = json.dumps(clean, ensure_ascii=False)
-    with _connect() as conn:
-        conn.execute(
-            """
-            INSERT INTO master_profile (id, data_json, updated_at)
-            VALUES (1, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
-                data_json = excluded.data_json,
-                updated_at = excluded.updated_at
-            """,
-            (payload, now),
-        )
+    pool = get_pool()
+    with pool.acquire() as conn:
+        with conn.cursor() as cur:
+            cur.setinputsizes(data_json=oracledb.DB_TYPE_CLOB)
+            cur.execute(
+                """
+                MERGE INTO MASTER_PROFILE dst
+                USING (SELECT 1 AS ID FROM DUAL) src
+                ON (dst.ID = src.ID)
+                WHEN MATCHED THEN
+                    UPDATE SET dst.DATA_JSON = :data_json,
+                               dst.UPDATED_AT = :updated_at
+                WHEN NOT MATCHED THEN
+                    INSERT (ID, DATA_JSON, UPDATED_AT)
+                    VALUES (1, :data_json, :updated_at)
+                """,
+                {"data_json": payload, "updated_at": now},
+            )
         conn.commit()
     return clean
 
@@ -89,88 +214,132 @@ def create_cv_version(
     contenido: Dict[str, Any],
     antes: Dict[str, Any],
     analisis: Dict[str, Any],
+    record_id: Optional[str] = None,
+    created_at: Optional[str] = None,
+    updated_at: Optional[str] = None,
 ) -> Dict[str, Any]:
-    record_id = uuid.uuid4().hex[:12]
+    rid = (record_id or uuid.uuid4().hex[:12]).strip()
     now = _now_iso()
+    c_at = created_at or now
+    u_at = updated_at or now
     puntaje = int(analisis.get("puntaje_total", 0))
     usado_gemini = 1 if analisis.get("usado_gemini") else 0
-    with _connect() as conn:
-        conn.execute(
-            """
-            INSERT INTO cv_versions (
-                id, titulo_puesto, empresa, descripcion_puesto,
-                contenido_json, antes_json, analisis_json,
-                puntaje_ats, usado_gemini, created_at, updated_at
+
+    pool = get_pool()
+    with pool.acquire() as conn:
+        with conn.cursor() as cur:
+            cur.setinputsizes(
+                descripcion_puesto=oracledb.DB_TYPE_CLOB,
+                contenido_json=oracledb.DB_TYPE_CLOB,
+                antes_json=oracledb.DB_TYPE_CLOB,
+                analisis_json=oracledb.DB_TYPE_CLOB,
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                record_id,
-                titulo_puesto.strip(),
-                empresa.strip(),
-                descripcion_puesto.strip(),
-                json.dumps(contenido, ensure_ascii=False),
-                json.dumps(antes, ensure_ascii=False),
-                json.dumps(analisis, ensure_ascii=False),
-                puntaje,
-                usado_gemini,
-                now,
-                now,
-            ),
-        )
+            cur.execute(
+                """
+                MERGE INTO CV_VERSIONS dst
+                USING (SELECT :id AS ID FROM DUAL) src
+                ON (dst.ID = src.ID)
+                WHEN MATCHED THEN
+                    UPDATE SET dst.TITULO_PUESTO      = :titulo_puesto,
+                               dst.EMPRESA            = :empresa,
+                               dst.DESCRIPCION_PUESTO = :descripcion_puesto,
+                               dst.CONTENIDO_JSON     = :contenido_json,
+                               dst.ANTES_JSON         = :antes_json,
+                               dst.ANALISIS_JSON      = :analisis_json,
+                               dst.PUNTAJE_ATS        = :puntaje_ats,
+                               dst.USADO_GEMINI       = :usado_gemini,
+                               dst.UPDATED_AT         = :updated_at
+                WHEN NOT MATCHED THEN
+                    INSERT (
+                        ID, TITULO_PUESTO, EMPRESA, DESCRIPCION_PUESTO,
+                        CONTENIDO_JSON, ANTES_JSON, ANALISIS_JSON,
+                        PUNTAJE_ATS, USADO_GEMINI, CREATED_AT, UPDATED_AT
+                    )
+                    VALUES (
+                        :id, :titulo_puesto, :empresa, :descripcion_puesto,
+                        :contenido_json, :antes_json, :analisis_json,
+                        :puntaje_ats, :usado_gemini, :created_at, :updated_at
+                    )
+                """,
+                {
+                    "id": rid,
+                    "titulo_puesto": titulo_puesto.strip()[:300],
+                    "empresa": (empresa or "").strip()[:250] or None,
+                    "descripcion_puesto": (descripcion_puesto or "").strip(),
+                    "contenido_json": json.dumps(contenido, ensure_ascii=False),
+                    "antes_json": json.dumps(antes, ensure_ascii=False),
+                    "analisis_json": json.dumps(analisis, ensure_ascii=False),
+                    "puntaje_ats": puntaje,
+                    "usado_gemini": usado_gemini,
+                    "created_at": c_at,
+                    "updated_at": u_at,
+                },
+            )
         conn.commit()
-    return get_cv_version(record_id)  # type: ignore[return-value]
+    return get_cv_version(rid)  # type: ignore[return-value]
 
 
 def list_cv_versions() -> List[Dict[str, Any]]:
-    with _connect() as conn:
-        rows = conn.execute(
-            """
-            SELECT id, titulo_puesto, empresa, puntaje_ats, usado_gemini,
-                   analisis_json, created_at, updated_at
-            FROM cv_versions
-            ORDER BY updated_at DESC, created_at DESC
-            """
-        ).fetchall()
+    pool = get_pool()
+    with pool.acquire() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT ID, TITULO_PUESTO, EMPRESA, PUNTAJE_ATS, USADO_GEMINI,
+                       ANALISIS_JSON, CREATED_AT, UPDATED_AT
+                FROM CV_VERSIONS
+                ORDER BY UPDATED_AT DESC, CREATED_AT DESC
+                """
+            )
+            rows = cur.fetchall()
     items: List[Dict[str, Any]] = []
     for row in rows:
-        analisis = json.loads(row["analisis_json"])
+        analisis = _as_json(row[5])
         items.append(
             {
-                "id": row["id"],
-                "titulo_puesto": row["titulo_puesto"],
-                "empresa": row["empresa"],
-                "puntaje_ats": row["puntaje_ats"],
-                "usado_gemini": bool(row["usado_gemini"]),
+                "id": row[0],
+                "titulo_puesto": row[1] or "",
+                "empresa": row[2] or "",
+                "puntaje_ats": int(row[3] or 0),
+                "usado_gemini": bool(row[4]),
                 "palabras_encontradas_total": len(analisis.get("palabras_encontradas", [])),
                 "palabras_objetivo_total": len(analisis.get("palabras_objetivo", [])),
-                "created_at": row["created_at"],
-                "updated_at": row["updated_at"],
+                "created_at": row[6] or "",
+                "updated_at": row[7] or "",
             }
         )
     return items
 
 
 def get_cv_version(record_id: str) -> Optional[Dict[str, Any]]:
-    with _connect() as conn:
-        row = conn.execute(
-            "SELECT * FROM cv_versions WHERE id = ?",
-            (record_id,),
-        ).fetchone()
+    pool = get_pool()
+    with pool.acquire() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT ID, TITULO_PUESTO, EMPRESA, DESCRIPCION_PUESTO,
+                       CONTENIDO_JSON, ANTES_JSON, ANALISIS_JSON,
+                       PUNTAJE_ATS, USADO_GEMINI, CREATED_AT, UPDATED_AT
+                FROM CV_VERSIONS
+                WHERE ID = :id
+                """,
+                {"id": record_id},
+            )
+            row = cur.fetchone()
     if not row:
         return None
     return {
-        "id": row["id"],
-        "titulo_puesto": row["titulo_puesto"],
-        "empresa": row["empresa"],
-        "descripcion_puesto": row["descripcion_puesto"],
-        "contenido": json.loads(row["contenido_json"]),
-        "antes": json.loads(row["antes_json"]),
-        "analisis": json.loads(row["analisis_json"]),
-        "puntaje_ats": row["puntaje_ats"],
-        "usado_gemini": bool(row["usado_gemini"]),
-        "created_at": row["created_at"],
-        "updated_at": row["updated_at"],
+        "id": row[0],
+        "titulo_puesto": row[1] or "",
+        "empresa": row[2] or "",
+        "descripcion_puesto": row[3] or "",
+        "contenido": _as_json(row[4]),
+        "antes": _as_json(row[5]),
+        "analisis": _as_json(row[6]),
+        "puntaje_ats": int(row[7] or 0),
+        "usado_gemini": bool(row[8]),
+        "created_at": row[9] or "",
+        "updated_at": row[10] or "",
     }
 
 
@@ -185,43 +354,55 @@ def update_cv_version(
     now = _now_iso()
     puntaje = int(analisis.get("puntaje_total", 0))
     usado_gemini = 1 if analisis.get("usado_gemini") else 0
-    with _connect() as conn:
-        cur = conn.execute(
-            """
-            UPDATE cv_versions
-            SET titulo_puesto = ?,
-                empresa = ?,
-                descripcion_puesto = ?,
-                contenido_json = ?,
-                analisis_json = ?,
-                puntaje_ats = ?,
-                usado_gemini = ?,
-                updated_at = ?
-            WHERE id = ?
-            """,
-            (
-                titulo_puesto.strip(),
-                empresa.strip(),
-                descripcion_puesto.strip(),
-                json.dumps(contenido, ensure_ascii=False),
-                json.dumps(analisis, ensure_ascii=False),
-                puntaje,
-                usado_gemini,
-                now,
-                record_id,
-            ),
-        )
+
+    pool = get_pool()
+    with pool.acquire() as conn:
+        with conn.cursor() as cur:
+            cur.setinputsizes(
+                descripcion_puesto=oracledb.DB_TYPE_CLOB,
+                contenido_json=oracledb.DB_TYPE_CLOB,
+                analisis_json=oracledb.DB_TYPE_CLOB,
+            )
+            cur.execute(
+                """
+                UPDATE CV_VERSIONS
+                SET TITULO_PUESTO      = :titulo_puesto,
+                    EMPRESA            = :empresa,
+                    DESCRIPCION_PUESTO = :descripcion_puesto,
+                    CONTENIDO_JSON     = :contenido_json,
+                    ANALISIS_JSON      = :analisis_json,
+                    PUNTAJE_ATS        = :puntaje_ats,
+                    USADO_GEMINI       = :usado_gemini,
+                    UPDATED_AT         = :updated_at
+                WHERE ID = :id
+                """,
+                {
+                    "titulo_puesto": titulo_puesto.strip()[:300],
+                    "empresa": (empresa or "").strip()[:250] or None,
+                    "descripcion_puesto": (descripcion_puesto or "").strip(),
+                    "contenido_json": json.dumps(contenido, ensure_ascii=False),
+                    "analisis_json": json.dumps(analisis, ensure_ascii=False),
+                    "puntaje_ats": puntaje,
+                    "usado_gemini": usado_gemini,
+                    "updated_at": now,
+                    "id": record_id,
+                },
+            )
+            updated_rows = cur.rowcount
         conn.commit()
-    if cur.rowcount == 0:
+    if updated_rows == 0:
         return None
     return get_cv_version(record_id)
 
 
 def delete_cv_version(record_id: str) -> bool:
-    with _connect() as conn:
-        cur = conn.execute("DELETE FROM cv_versions WHERE id = ?", (record_id,))
+    pool = get_pool()
+    with pool.acquire() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM CV_VERSIONS WHERE ID = :id", {"id": record_id})
+            deleted = cur.rowcount
         conn.commit()
-    return cur.rowcount > 0
+    return deleted > 0
 
 
 def get_dashboard_stats() -> Dict[str, Any]:

@@ -1073,6 +1073,29 @@ function initSettingsEvents() {
     }
   });
 
+  $("#btnDetectModels").addEventListener("click", async () => {
+    const box = $("#testGeminiResult");
+    box.style.display = "block";
+    box.className = "notice mt-16";
+    box.textContent = "Consultando modelos compatibles para tu API Key...";
+    try {
+      const res = await api("/api/settings/models");
+      const sel = $("#cfg_model");
+      const prev = sel.value;
+      sel.innerHTML = (res.modelos || [])
+        .map((m) => `<option value="${esc(m.id)}">${esc(m.label)}</option>`)
+        .join("");
+      if (prev && res.modelos.some((m) => m.id === prev)) {
+        sel.value = prev;
+      }
+      box.className = "notice success mt-16";
+      box.textContent = `Se detectaron ${res.total} modelos de texto habilitados para tu clave. Elige uno y presiona "Guardar Configuración" y luego "Probar Conexión".`;
+    } catch (err) {
+      box.className = "notice warn mt-16";
+      box.textContent = err.message;
+    }
+  });
+
   $("#btnTestGemini").addEventListener("click", async () => {
     const box = $("#testGeminiResult");
     box.style.display = "block";
@@ -1091,12 +1114,33 @@ function initSettingsEvents() {
 
 async function loadSettings() {
   try {
-    const res = await api("/api/settings");
+    const [res, db] = await Promise.all([api("/api/settings"), api("/api/db-status")]);
     state.settings = res;
     renderSettings(res);
+    renderDbStatus(db);
   } catch (err) {
     toast(err.message, "err");
   }
+}
+
+function renderDbStatus(db) {
+  const badge = $("#dbStatusBadge");
+  const details = $("#dbStatusDetails");
+  if (!badge || !details) return;
+  const ok = Boolean(db?.conectado);
+  badge.className = `badge ${ok ? "badge-ok" : "badge-warn"}`;
+  badge.textContent = ok ? "Conectado" : "Sin conexión";
+  details.innerHTML = [
+    ["Motor", db?.motor || "Oracle Database 19c"],
+    ["Host / Puerto", `${db?.host || "localhost"}:${db?.puerto || 1521}`],
+    ["Instancia (PDB)", db?.instancia || "ORCLPDB1"],
+    ["Usuario", db?.usuario || "NEWTON_ATS"],
+    ["Perfiles / Versiones CV", ok ? `${db.perfiles} perfil · ${db.versiones_cv} versión(es)` : (db?.error || "Error")],
+  ]
+    .map(
+      ([k, v]) => `<div class="profile-check-row"><span>${esc(k)}</span><strong style="color:#fff;">${esc(v)}</strong></div>`
+    )
+    .join("");
 }
 
 function renderSettings(cfg) {

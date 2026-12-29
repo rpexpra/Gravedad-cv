@@ -1,6 +1,6 @@
 # Newton ATS — Adaptador Inteligente de Currículum en Español
 
-Aplicación web desarrollada en **Python (FastAPI + SQLite)** para subir tu currículum base una sola vez, mantener editables tus datos generales y adaptar cada versión al puesto al que aplicas en formato **ATS** (optimizado para filtros automáticos de reclutamiento).
+Aplicación web desarrollada en **Python (FastAPI + Oracle Database 19c)** para subir tu currículum base una sola vez, mantener editables tus datos generales y adaptar cada versión al puesto al que aplicas en formato **ATS** (optimizado para filtros automáticos de reclutamiento).
 
 ## Qué incluye
 
@@ -12,6 +12,23 @@ Aplicación web desarrollada en **Python (FastAPI + SQLite)** para subir tu curr
 - **Descarga a elección** en **PDF** o **Word (`.docx`)**.
 - **Historial de currículums adaptados:** consulta cómo quedó cada versión según el puesto, edítala o vuelve a descargarla cuando lo necesites (sin seguimiento de estados de postulación).
 - **Conexión opcional y aislada con Google Gemini API:** usando una API Key independiente generada en `aistudio.google.com`, sin afectar ni arriesgar tu cuenta actual de Gemini. Si no configuras clave o se alcanza el límite gratuito temporal, la app usa optimización local automática.
+
+## Conexión a Oracle Database 19c
+
+La aplicación se conecta en modo *thin* (sin necesidad de Oracle Instant Client) mediante `python-oracledb`:
+
+- **Host:** `localhost`
+- **Puerto:** `1521`
+- **Instancia (PDB):** `ORCLPDB1`
+- **Usuario:** `NEWTON_ATS`
+- **Tablas creadas automáticamente:** `MASTER_PROFILE` y `CV_VERSIONS` (con validación `IS JSON` nativa de Oracle 19c).
+
+Copia `.env.example` a `.env` y define tu contraseña local (`.env` está excluido en `.gitignore`).
+
+Si tenías datos previos en `data/newton.db`, puedes migrarlos de forma idempotente con:
+```powershell
+.\.venv\Scripts\python.exe migrate_sqlite_to_oracle.py
+```
 
 ## Cómo ejecutarla en Windows
 
@@ -25,5 +42,5 @@ Aplicación web desarrollada en **Python (FastAPI + SQLite)** para subir tu curr
 
 1. Ve a **https://aistudio.google.com** y crea una API Key.
 2. Dentro de la aplicación web, entra a **Configuración**.
-3. Pega tu API Key, elige el modelo (recomendado: **Gemini 2.5 Flash**), guarda y presiona **Probar Conexión**.
+3. Pega tu API Key, elige el modelo (recomendado: **Gemini 3.5 Flash** o usa **Detectar modelos de mi clave**), guarda y presiona **Probar Conexión**.
 4. Tu clave se guarda únicamente en tu equipo en `data/config.json` (no se comparte ni afecta tu sesión actual de Gemini).

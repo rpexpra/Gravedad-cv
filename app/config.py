@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
-from typing import Dict, Any
+from typing import Any, Dict
 
 from dotenv import dotenv_values
 
@@ -12,15 +11,17 @@ DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 CONFIG_PATH = DATA_DIR / "config.json"
-DB_PATH = DATA_DIR / "newton.db"
+SQLITE_BACKUP_PATH = DATA_DIR / "newton.db"
 ENV_PATH = BASE_DIR / ".env"
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash"
 
 AVAILABLE_MODELS = [
-    {"id": "gemini-2.5-flash", "label": "Gemini 2.5 Flash (Recomendado - rápido y eficiente)"},
-    {"id": "gemini-2.5-pro", "label": "Gemini 2.5 Pro (Mayor profundidad de redacción)"},
-    {"id": "gemini-2.0-flash", "label": "Gemini 2.0 Flash (Alternativa rápida)"},
+    {"id": "gemini-3.5-flash", "label": "Gemini 3.5 Flash (Recomendado - rápido y verificado)"},
+    {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash Lite (Más ligero y económico)"},
+    {"id": "gemini-3.6-flash", "label": "Gemini 3.6 Flash"},
+    {"id": "gemini-3.7-flash", "label": "Gemini 3.7 Flash"},
+    {"id": "gemini-3.8-flash", "label": "Gemini 3.8 Flash"},
 ]
 
 
@@ -37,6 +38,32 @@ def _write_config_file(data: Dict[str, Any]) -> None:
     CONFIG_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _read_local_env() -> Dict[str, str]:
+    if not ENV_PATH.exists():
+        return {}
+    raw = dotenv_values(ENV_PATH)
+    return {k: (v or "").strip() for k, v in raw.items() if k}
+
+
+def get_oracle_config() -> Dict[str, Any]:
+    """
+    Obtiene los parámetros de conexión a Oracle 19c únicamente desde el archivo .env local.
+    """
+    env = _read_local_env()
+    host = env.get("ORACLE_HOST") or "localhost"
+    port_raw = env.get("ORACLE_PORT") or "1521"
+    service = env.get("ORACLE_SERVICE") or "ORCLPDB1"
+    user = env.get("ORACLE_USER") or "NEWTON_ATS"
+    password = env.get("ORACLE_PASSWORD") or ""
+    return {
+        "host": host,
+        "port": int(port_raw),
+        "service_name": service,
+        "user": user,
+        "password": password,
+    }
+
+
 def get_gemini_api_key() -> str:
     """
     Lee únicamente la API Key guardada localmente en Newton (data/config.json o .env local).
@@ -46,10 +73,8 @@ def get_gemini_api_key() -> str:
     key = (cfg.get("gemini_api_key") or "").strip()
     if key:
         return key
-    if ENV_PATH.exists():
-        local_env = dotenv_values(ENV_PATH)
-        return (local_env.get("GEMINI_API_KEY") or "").strip()
-    return ""
+    local_env = _read_local_env()
+    return (local_env.get("GEMINI_API_KEY") or "").strip()
 
 
 def get_gemini_model() -> str:
