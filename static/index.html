@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Newton ATS — Adaptador Inteligente de Currículum</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Barra Lateral -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <path d="m9 15 2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">Newton ATS</div>
+          <div class="brand-sub">Currículum Inteligente</div>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-view="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Panel</span>
+        </button>
+        <button class="nav-item" data-view="profile">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span>Mi Perfil Maestro</span>
+        </button>
+        <button class="nav-item" data-view="adapt">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/><path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/></svg>
+          <span>Adaptar Vacante</span>
+        </button>
+        <button class="nav-item" data-view="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Historial de CVs</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Configuración</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-status-card">
+        <div class="status-badge-row">
+          <span class="status-dot" id="sidebarDot"></span>
+          <span id="sidebarEngineLabel">Modo Local Activo</span>
+        </div>
+        <p id="sidebarEngineDesc">Conecta tu API Key de Gemini para reescritura avanzada sin afectar tu cuenta actual.</p>
+        <button class="btn-sidebar" id="btnSidebarSettings">Configurar Gemini →</button>
+      </div>
+    </aside>
+
+    <!-- Área Principal -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="globalSearch" placeholder="Buscar puestos, empresas o versiones guardadas..." />
+        </div>
+        <div class="topbar-right">
+          <span class="pill-engine" id="topEnginePill">Motor: Local ATS</span>
+          <div class="user-chip">
+            <div class="avatar" id="userAvatar">CV</div>
+            <div class="user-chip-text">
+              <div class="user-chip-name" id="userChipName">Sin perfil cargado</div>
+              <div class="user-chip-sub">Perfil Maestro</div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        <!-- VISTA 1: PANEL -->
+        <section class="view active" id="view-dashboard">
+          <div class="page-header">
+            <div>
+              <div class="greeting" id="dashboardGreeting">Bienvenido a tu centro ATS</div>
+              <h1 class="page-title">Panel de Control</h1>
+              <p class="page-subtitle">Alinea tu currículum a cada vacante manteniendo intactos tus datos reales.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-ghost" data-go="profile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                Subir / Editar Perfil
+              </button>
+              <button class="btn btn-primary" data-go="adapt">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Nueva Adaptación
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 Tarjetas KPI -->
+          <div class="kpi-grid">
+            <div class="kpi-card blue">
+              <div class="kpi-top">
+                <div class="kpi-icon blue">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                </div>
+                <div>
+                  <div class="kpi-label">CVs Adaptados</div>
+                  <div class="kpi-value" id="kpiTotalCvs">0</div>
+                </div>
+              </div>
+              <div class="kpi-bottom">
+                <span class="kpi-hint">Versiones guardadas</span>
+                <svg class="sparkline" viewBox="0 0 100 32" fill="none">
+                  <path d="M2 28 C18 22, 26 26, 40 16 C56 6, 70 18, 98 5" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round"/>
+                </svg>
+              </div>
+            </div>
+
+            <div class="kpi-card emerald">
+              <div class="kpi-top">
+                <div class="kpi-icon emerald">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                </div>
+                <div>
+                  <div class="kpi-label">Promedio ATS</div>
+                  <div class="kpi-value" id="kpiAvgAts">0%</div>
+                </div>
+              </div>
+              <div class="kpi-bottom">
+                <span class="kpi-hint">Compatibilidad media</span>
+                <svg class="sparkline" viewBox="0 0 100 32" fill="none">
+                  <path d="M2 26 C20 24, 34 15, 50 17 C68 19, 78 8, 98 4" stroke="#34d399" stroke-width="2.4" stroke-linecap="round"/>
+                </svg>
+              </div>
+            </div>
+
+            <div class="kpi-card purple">
+              <div class="kpi-top">
+                <div class="kpi-icon purple">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                </div>
+                <div>
+                  <div class="kpi-label">Mejor Puntaje</div>
+                  <div class="kpi-value" id="kpiBestAts">0%</div>
+                </div>
+              </div>
+              <div class="kpi-bottom">
+                <span class="kpi-hint">Máxima alineación</span>
+                <svg class="sparkline" viewBox="0 0 100 32" fill="none">
+                  <path d="M2 27 C22 25, 36 18, 52 14 C68 10, 82 11, 98 3" stroke="#a78bfa" stroke-width="2.4" stroke-linecap="round"/>
+                </svg>
+              </div>
+            </div>
+
+            <div class="kpi-card cyan">
+              <div class="kpi-top">
+                <div class="kpi-icon cyan">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+                </div>
+                <div>
+                  <div class="kpi-label">Habilidades Base</div>
+                  <div class="kpi-value" id="kpiSkills">0</div>
+                </div>
+              </div>
+              <div class="kpi-bottom">
+                <span class="kpi-hint" id="kpiExpHint">0 experiencias</span>
+                <svg class="sparkline" viewBox="0 0 100 32" fill="none">
+                  <path d="M2 25 C16 20, 32 23, 46 13 C62 4, 80 12, 98 6" stroke="#22d3ee" stroke-width="2.4" stroke-linecap="round"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Gráfica principal y estado del perfil -->
+          <div class="grid-2-wide">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Evolución de Puntaje ATS</div>
+                  <div class="card-subtitle">Compatibilidad obtenida en tus últimas versiones adaptadas</div>
+                </div>
+                <span class="badge badge-info">Últimas 10 versiones</span>
+              </div>
+              <div class="chart-box" id="trendChartBox"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Resumen de tu Perfil Maestro</div>
+                  <div class="card-subtitle">Datos guardados disponibles para adaptar</div>
+                </div>
+              </div>
+              <div class="profile-check-list" id="dashboardProfileChecklist"></div>
+              <div class="mt-16" style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" data-go="adapt">Adaptar a una vacante</button>
+                <button class="btn btn-ghost btn-sm" data-go="profile">Editar datos fijos</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Fila inferior -->
+          <div class="grid-2-even">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Flujo de Trabajo</div>
+                  <div class="card-subtitle">Tres pasos simples en cada postulación</div>
+                </div>
+              </div>
+              <div class="progress-list">
+                <div>
+                  <div class="progress-row-head"><span>1. Sube y ajusta tu Perfil Maestro</span><span id="step1State">Pendiente</span></div>
+                  <div class="progress-track"><div class="progress-fill fill-cyan" id="step1Bar" style="width: 12%"></div></div>
+                </div>
+                <div>
+                  <div class="progress-row-head"><span>2. Conecta tu API Key de Gemini (opcional)</span><span id="step2State">Modo Local</span></div>
+                  <div class="progress-track"><div class="progress-fill fill-purple" id="step2Bar" style="width: 45%"></div></div>
+                </div>
+                <div>
+                  <div class="progress-row-head"><span>3. Adapta y descarga tu CV ATS (PDF / Word)</span><span id="step3State">0 creados</span></div>
+                  <div class="progress-track"><div class="progress-fill fill-emerald" id="step3Bar" style="width: 10%"></div></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Versiones Recientes</div>
+                  <div class="card-subtitle">Últimos currículums modificados por puesto</div>
+                </div>
+                <button class="btn btn-ghost btn-sm" data-go="history">Ver todo</button>
+              </div>
+              <div id="recentVersionsBox"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA 2: MI PERFIL MAESTRO -->
+        <section class="view" id="view-profile">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Mi Perfil Maestro</h1>
+              <p class="page-subtitle">Sube tu currículum una sola vez y edita libremente tus datos generales, empleos y habilidades cuando quieras.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-ghost" id="btnExportMasterPdf">Exportar Maestro PDF</button>
+              <button class="btn btn-ghost" id="btnExportMasterDocx">Exportar Maestro Word</button>
+              <button class="btn btn-primary" id="btnSaveProfile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                Guardar Perfil Maestro
+              </button>
+            </div>
+          </div>
+
+          <div class="card mb-16">
+            <div class="dropzone" id="cvDropzone">
+              <input type="file" id="cvFileInput" accept=".pdf,.docx,.txt" hidden />
+              <div class="dropzone-icon">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </div>
+              <h3>Sube tu currículum actual (PDF o Word .docx)</h3>
+              <p>Arrastra el archivo aquí o haz clic para seleccionarlo. La aplicación absorberá tus datos para que los edites abajo.</p>
+              <div class="hint-line mt-12" id="profileOriginInfo"></div>
+            </div>
+          </div>
+
+          <div id="profileExtractNotice" class="notice" style="display:none;"></div>
+
+          <!-- Datos Personales -->
+          <div class="card mb-16">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Datos Personales (Fijos al adaptar)</div>
+                <div class="card-subtitle">Puedes modificarlos aquí en cualquier momento; al adaptar una vacante permanecerán intactos.</div>
+              </div>
+              <span class="badge badge-lock">Protegidos en adaptación</span>
+            </div>
+            <div class="form-grid-3">
+              <div class="field">
+                <label>Nombre completo</label>
+                <input type="text" id="p_nombre" placeholder="Ej. Roberto García López" />
+              </div>
+              <div class="field">
+                <label>Título profesional</label>
+                <input type="text" id="p_titulo" placeholder="Ej. Analista de Operaciones Senior" />
+              </div>
+              <div class="field">
+                <label>Correo electrónico</label>
+                <input type="email" id="p_correo" placeholder="nombre@correo.com" />
+              </div>
+              <div class="field">
+                <label>Teléfono</label>
+                <input type="text" id="p_telefono" placeholder="+52 55 1234 5678" />
+              </div>
+              <div class="field">
+                <label>Ubicación (Ciudad / País)</label>
+                <input type="text" id="p_ubicacion" placeholder="Ciudad de México, México" />
+              </div>
+              <div class="field">
+                <label>LinkedIn</label>
+                <input type="text" id="p_linkedin" placeholder="linkedin.com/in/tu-perfil" />
+              </div>
+              <div class="field full">
+                <label>Portafolio o sitio web (opcional)</label>
+                <input type="text" id="p_portafolio" placeholder="https://tu-portafolio.com" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Resumen Profesional -->
+          <div class="card mb-16">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Resumen Profesional Base</div>
+                <div class="card-subtitle">Se usará como punto de partida y se adaptará para cada vacante.</div>
+              </div>
+            </div>
+            <div class="field">
+              <textarea id="p_resumen" rows="4" placeholder="Describe brevemente tu trayectoria, especialidad y principales fortalezas..."></textarea>
+            </div>
+          </div>
+
+          <!-- Experiencias -->
+          <div class="card mb-16">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Experiencia Laboral y Tareas</div>
+                <div class="card-subtitle">Edita tus empleos, fechas y escribe una tarea o logro por línea.</div>
+              </div>
+              <button class="btn btn-ghost btn-sm" id="btnAddExperience">+ Agregar empleo</button>
+            </div>
+            <div class="item-list" id="experiencesContainer"></div>
+          </div>
+
+          <!-- Habilidades y Certificaciones -->
+          <div class="grid-2-even mb-16">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Habilidades</div>
+                  <div class="card-subtitle">Sepáralas por comas o una por línea.</div>
+                </div>
+              </div>
+              <div class="field">
+                <textarea id="p_habilidades" rows="6" placeholder="Excel avanzado, Análisis de datos, Gestión de proyectos, Power BI, SQL..."></textarea>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Certificaciones y Cursos</div>
+                  <div class="card-subtitle">Una certificación por línea.</div>
+                </div>
+              </div>
+              <div class="field">
+                <textarea id="p_certificaciones" rows="6" placeholder="Certificación Scrum Master&#10;Diplomado en Analítica de Datos"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Educación e Idiomas -->
+          <div class="grid-2-even mb-16">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Educación</div>
+                  <div class="card-subtitle">Estudios y formación académica.</div>
+                </div>
+                <button class="btn btn-ghost btn-sm" id="btnAddEducation">+ Agregar</button>
+              </div>
+              <div class="item-list" id="educationContainer"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Idiomas</div>
+                  <div class="card-subtitle">Idioma y nivel de dominio.</div>
+                </div>
+                <button class="btn btn-ghost btn-sm" id="btnAddLanguage">+ Agregar</button>
+              </div>
+              <div class="item-list" id="languagesContainer"></div>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <button class="btn btn-primary" id="btnSaveProfileBottom">Guardar Todo el Perfil Maestro</button>
+          </div>
+        </section>
+
+        <!-- VISTA 3: ADAPTAR VACANTE Y EDITOR ATS -->
+        <section class="view" id="view-adapt">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Adaptar Currículum a una Vacante</h1>
+              <p class="page-subtitle">Ingresa los datos del puesto para alinear tus tareas, resumen y habilidades en formato ATS.</p>
+            </div>
+            <div class="header-actions" id="adaptTopActions">
+              <button class="btn btn-ghost btn-sm" id="btnNewBlankAdapt" style="display:none;">+ Nueva vacante</button>
+            </div>
+          </div>
+
+          <!-- Formulario de entrada de vacante -->
+          <div class="card mb-16" id="jobInputCard">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Datos del Puesto de Trabajo</div>
+                <div class="card-subtitle">Pega el texto de la oferta o sube un archivo PDF / Word / TXT de la vacante.</div>
+              </div>
+              <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+                <input type="file" id="jobFileInput" accept=".pdf,.docx,.txt" hidden />
+                Subir archivo de vacante
+              </label>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label>Título del puesto *</label>
+                <input type="text" id="j_titulo" placeholder="Ej. Gerente de Operaciones / Analista Financiero" />
+              </div>
+              <div class="field">
+                <label>Empresa (opcional)</label>
+                <input type="text" id="j_empresa" placeholder="Ej. Mercado Libre" />
+              </div>
+              <div class="field full">
+                <label>Descripción y requisitos de la vacante *</label>
+                <textarea id="j_descripcion" rows="8" placeholder="Pega aquí las responsabilidades, requisitos, herramientas y habilidades que solicita el puesto..."></textarea>
+              </div>
+            </div>
+            <div class="mt-16" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <span class="hint-line">Tus datos personales, empresas, fechas y educación quedan protegidos y no se inventará experiencia.</span>
+              <button class="btn btn-primary" id="btnRunAdapt">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/><path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/></svg>
+                Adaptar Currículum en Formato ATS
+              </button>
+            </div>
+          </div>
+
+          <!-- Resultado ATS editable -->
+          <div id="adaptResultSection" style="display:none;">
+            <div class="notice" id="resultMotorNotice"></div>
+
+            <!-- Scorecards -->
+            <div class="grid-2-even mb-16">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <div class="card-title">Puntaje de Compatibilidad ATS</div>
+                    <div class="card-subtitle" id="resultJobLabel">—</div>
+                  </div>
+                  <span class="badge badge-info" id="resultEngineBadge">ATS</span>
+                </div>
+                <div class="donut-layout">
+                  <div id="atsDonutBox"></div>
+                  <div class="donut-legend" id="atsLegendBox"></div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <div class="card-title">Desglose de Alineación</div>
+                    <div class="card-subtitle">Evaluación automática de tu versión adaptada</div>
+                  </div>
+                </div>
+                <div class="progress-list" id="atsBarsBox"></div>
+              </div>
+            </div>
+
+            <!-- Palabras clave + Sugerencias -->
+            <div class="grid-2-even mb-16">
+              <div class="card">
+                <div class="card-title mb-12">Palabras Clave de la Vacante</div>
+                <div class="hint-line mb-12">Incluidas en tu CV (<span id="foundCount">0</span>)</div>
+                <div class="chips-wrap mb-16" id="foundKeywords"></div>
+                <div class="hint-line mb-12">Pendientes / No detectadas (<span id="missingCount">0</span>)</div>
+                <div class="chips-wrap" id="missingKeywords"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-title mb-12">Cambios Realizados y Sugerencias</div>
+                <div class="hint-line mb-12"><strong>Mejoras aplicadas:</strong></div>
+                <ul class="bullet-list mb-16" id="changesList"></ul>
+                <div class="hint-line mb-12"><strong>Recomendaciones honestas:</strong></div>
+                <ul class="bullet-list" id="tipsList"></ul>
+              </div>
+            </div>
+
+            <!-- Barra de acciones de exportación y guardado -->
+            <div class="card mb-16" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div>
+                <div class="card-title">Guardar y Descargar esta Versión ATS</div>
+                <div class="card-subtitle">Elige libremente si deseas descargar tu currículum en PDF o en Word (.docx) editable.</div>
+              </div>
+              <div class="header-actions">
+                <button class="btn btn-primary" id="btnSaveAdapted">Guardar Cambios y Recalcular</button>
+                <button class="btn btn-emerald" id="btnDownloadPdf">Descargar PDF</button>
+                <button class="btn btn-violet" id="btnDownloadDocx">Descargar Word (.docx)</button>
+              </div>
+            </div>
+
+            <!-- Pestañas -->
+            <div class="card">
+              <div class="tabs">
+                <button class="tab-btn active" data-tab="edit">Editar Versión ATS</button>
+                <button class="tab-btn" data-tab="compare">Comparar Antes vs. Después</button>
+                <button class="tab-btn" data-tab="preview">Vista Previa del Documento</button>
+              </div>
+
+              <div class="tab-panel active" id="tab-edit">
+                <div class="field mb-16">
+                  <label>Resumen Profesional Adaptado</label>
+                  <textarea id="ed_resumen" rows="4"></textarea>
+                </div>
+
+                <div class="mb-16">
+                  <div class="card-title mb-12">Tareas Adaptadas por Experiencia</div>
+                  <div class="hint-line mb-12">El nombre de la empresa, puesto y fechas están bloqueados para conservar tu historial real. Modifica libremente las tareas (una por línea).</div>
+                  <div class="item-list" id="ed_experiences"></div>
+                </div>
+
+                <div class="field">
+                  <label>Habilidades Ordenadas por Relevancia (separadas por coma o una por línea)</label>
+                  <textarea id="ed_habilidades" rows="4"></textarea>
+                </div>
+              </div>
+
+              <div class="tab-panel" id="tab-compare">
+                <div id="compareContent"></div>
+              </div>
+
+              <div class="tab-panel" id="tab-preview">
+                <div class="ats-paper" id="atsPaperPreview"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA 4: HISTORIAL DE CVS -->
+        <section class="view" id="view-history">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Historial de Currículums Adaptados</h1>
+              <p class="page-subtitle">Consulta cómo quedó cada versión de tu currículum según la vacante, edítala o descárgala en PDF o Word.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-primary" data-go="adapt">+ Adaptar nueva vacante</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="table-wrap" id="historyTableBox"></div>
+          </div>
+        </section>
+
+        <!-- VISTA 5: CONFIGURACIÓN -->
+        <section class="view" id="view-settings">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Configuración de Gemini</h1>
+              <p class="page-subtitle">Administra tu API Key de forma local y segura en tu computadora.</p>
+            </div>
+          </div>
+
+          <div class="notice success">
+            <strong>¿Afecta o bloquea mi cuenta actual de Gemini? No.</strong><br />
+            Esta aplicación utiliza una <strong>API Key oficial e independiente</strong> generada en <em>Google AI Studio</em> (aistudio.google.com). Está completamente separada de tu chat o suscripción actual de Gemini. Si en algún momento superas el límite gratuito de la API, únicamente verás un aviso temporal y la aplicación cambiará automáticamente a modo local sin afectar tu cuenta.
+          </div>
+
+          <div class="card" style="max-width:740px;">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Conexión con Google Gemini API</div>
+                <div class="card-subtitle">Tu clave se guarda exclusivamente en el archivo local <code>data/config.json</code> de esta carpeta.</div>
+              </div>
+              <span class="badge badge-info" id="settingsKeyStatus">Sin configurar</span>
+            </div>
+
+            <div class="form-grid">
+              <div class="field full">
+                <label>API Key de Google AI Studio (Gemini)</label>
+                <input type="password" id="cfg_api_key" placeholder="Pega aquí tu clave (ej. AIza...)" autocomplete="off" />
+                <span class="hint-line" id="cfg_key_masked">No hay ninguna clave guardada todavía.</span>
+              </div>
+              <div class="field full">
+                <label>Modelo de Gemini</label>
+                <select id="cfg_model"></select>
+              </div>
+            </div>
+
+            <div class="mt-20" style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button class="btn btn-primary" id="btnSaveSettings">Guardar Configuración</button>
+              <button class="btn btn-emerald" id="btnTestGemini">Probar Conexión</button>
+              <button class="btn btn-danger" id="btnClearKey">Borrar API Key</button>
+            </div>
+            <div id="testGeminiResult" class="notice mt-16" style="display:none;"></div>
+          </div>
+
+          <div class="card mt-20" style="max-width:740px;">
+            <div class="card-title mb-12">Cómo obtener tu API Key paso a paso</div>
+            <ol class="bullet-list" style="padding-left:20px;">
+              <li>Abre en tu navegador <strong>aistudio.google.com</strong> e inicia sesión.</li>
+              <li>Haz clic en <strong>"Get API key"</strong> (Obtener clave de API).</li>
+              <li>Selecciona <strong>"Create API key"</strong> y copia el texto generado.</li>
+              <li>Pégalo arriba en <strong>Configuración</strong> y presiona <strong>Guardar Configuración</strong>.</li>
+              <li>Usa <strong>Probar Conexión</strong> para validar que todo esté listo.</li>
+            </ol>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Overlay de carga -->
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="loading-box">
+      <div class="spinner"></div>
+      <div style="font-weight:600; font-size:1rem; margin-bottom:4px;" id="loadingTitle">Procesando...</div>
+      <div style="font-size:0.82rem; color:var(--text-muted);" id="loadingSub">Un momento por favor.</div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
