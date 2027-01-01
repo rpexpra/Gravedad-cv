@@ -1033,6 +1033,15 @@ body {
   padding-bottom: 2px;
   margin: 16px 0 7px;
 }
+.ats-paper .paper-skill-row {
+  font-size: 0.89rem;
+  color: #1e293b;
+  margin-bottom: 3px;
+  line-height: 1.42;
+}
+.ats-paper .paper-skill-row strong {
+  color: #0f172a;
+}
 .ats-paper .exp-head {
   font-weight: 700;
   color: #0f172a;

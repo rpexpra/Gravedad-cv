@@ -14,6 +14,11 @@ class PersonalInfo(BaseModel):
     portafolio: str = ""
 
 
+class SkillCategory(BaseModel):
+    categoria: str = ""
+    habilidades: List[str] = Field(default_factory=list)
+
+
 class ExperienceItem(BaseModel):
     id: str = ""
     empresa: str = ""
@@ -22,6 +27,14 @@ class ExperienceItem(BaseModel):
     fecha_fin: str = ""
     ubicacion: str = ""
     tareas: List[str] = Field(default_factory=list)
+
+
+class ProjectItem(BaseModel):
+    id: str = ""
+    nombre: str = ""
+    empresa: str = ""
+    anio: str = ""
+    logros: List[str] = Field(default_factory=list)
 
 
 class EducationItem(BaseModel):
@@ -42,8 +55,10 @@ class MasterProfile(BaseModel):
     resumen: str = ""
     datos_personales: PersonalInfo = Field(default_factory=PersonalInfo)
     experiencias: List[ExperienceItem] = Field(default_factory=list)
+    proyectos: List[ProjectItem] = Field(default_factory=list)
     educacion: List[EducationItem] = Field(default_factory=list)
     habilidades: List[str] = Field(default_factory=list)
+    habilidades_categorizadas: List[SkillCategory] = Field(default_factory=list)
     certificaciones: List[str] = Field(default_factory=list)
     idiomas: List[LanguageItem] = Field(default_factory=list)
     texto_original: str = ""
@@ -76,8 +91,10 @@ class AdaptedCVContent(BaseModel):
     resumen: str = ""
     datos_personales: PersonalInfo = Field(default_factory=PersonalInfo)
     experiencias: List[ExperienceItem] = Field(default_factory=list)
+    proyectos: List[ProjectItem] = Field(default_factory=list)
     educacion: List[EducationItem] = Field(default_factory=list)
     habilidades: List[str] = Field(default_factory=list)
+    habilidades_categorizadas: List[SkillCategory] = Field(default_factory=list)
     certificaciones: List[str] = Field(default_factory=list)
     idiomas: List[LanguageItem] = Field(default_factory=list)
 

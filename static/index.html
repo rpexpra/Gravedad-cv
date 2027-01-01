@@ -335,29 +335,42 @@
             <div class="item-list" id="experiencesContainer"></div>
           </div>
 
-          <!-- Habilidades y Certificaciones -->
-          <div class="grid-2-even mb-16">
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <div class="card-title">Habilidades</div>
-                  <div class="card-subtitle">Sepáralas por comas o una por línea.</div>
-                </div>
+          <!-- Proyectos Destacados -->
+          <div class="card mb-16">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Proyectos Destacados</div>
+                <div class="card-subtitle">Agrega iniciativas clave con tecnología utilizada, estrategia y resultado medible (un logro por línea).</div>
               </div>
-              <div class="field">
-                <textarea id="p_habilidades" rows="6" placeholder="Excel avanzado, Análisis de datos, Gestión de proyectos, Power BI, SQL..."></textarea>
+              <button class="btn btn-ghost btn-sm" id="btnAddProject">+ Agregar proyecto</button>
+            </div>
+            <div class="item-list" id="projectsContainer"></div>
+          </div>
+
+          <!-- Habilidades Técnicas y Certificaciones -->
+          <div class="card mb-16">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Habilidades Técnicas (Agrupadas por Categoría)</div>
+                <div class="card-subtitle">Organiza tus habilidades según tu perfil o proyecto (separadas por coma o "·"). Al adaptar una vacante se reordenan por relevancia.</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-ghost btn-sm" id="btnApplySkillTemplate">+ Plantilla técnica</button>
+                <button class="btn btn-ghost btn-sm" id="btnAddSkillCategory">+ Agregar categoría</button>
               </div>
             </div>
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <div class="card-title">Certificaciones y Cursos</div>
-                  <div class="card-subtitle">Una certificación por línea.</div>
-                </div>
+            <div class="item-list" id="skillCategoriesContainer"></div>
+          </div>
+
+          <div class="card mb-16">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Certificaciones y Cursos</div>
+                <div class="card-subtitle">Una certificación por línea (incluye entidad y año si aplica).</div>
               </div>
-              <div class="field">
-                <textarea id="p_certificaciones" rows="6" placeholder="Certificación Scrum Master&#10;Diplomado en Analítica de Datos"></textarea>
-              </div>
+            </div>
+            <div class="field">
+              <textarea id="p_certificaciones" rows="4" placeholder="Oracle Certified Professional (OCP): SQL Certified Associate — 2025&#10;Oracle Cloud Infrastructure Foundations Associate — 2024"></textarea>
             </div>
           </div>
 
@@ -516,14 +529,21 @@
                 </div>
 
                 <div class="mb-16">
+                  <div class="card-title mb-12">Habilidades Técnicas Adaptadas por Categoría</div>
+                  <div class="hint-line mb-12">Puedes ajustar el nombre de cada categoría o el orden de sus habilidades (separadas por coma o "·").</div>
+                  <div class="item-list" id="ed_skill_categories"></div>
+                </div>
+
+                <div class="mb-16">
                   <div class="card-title mb-12">Tareas Adaptadas por Experiencia</div>
                   <div class="hint-line mb-12">El nombre de la empresa, puesto y fechas están bloqueados para conservar tu historial real. Modifica libremente las tareas (una por línea).</div>
                   <div class="item-list" id="ed_experiences"></div>
                 </div>
 
-                <div class="field">
-                  <label>Habilidades Ordenadas por Relevancia (separadas por coma o una por línea)</label>
-                  <textarea id="ed_habilidades" rows="4"></textarea>
+                <div id="ed_projects_wrap" style="display:none;">
+                  <div class="card-title mb-12">Proyectos Destacados Adaptados</div>
+                  <div class="hint-line mb-12">El nombre, empresa y año del proyecto están bloqueados; puedes ajustar los logros (uno por línea).</div>
+                  <div class="item-list" id="ed_projects"></div>
                 </div>
               </div>
 
@@ -611,6 +631,26 @@
               <span class="badge badge-info" id="dbStatusBadge">Verificando...</span>
             </div>
             <div class="profile-check-list" id="dbStatusDetails"></div>
+          </div>
+
+          <div class="card mt-20" style="max-width:740px;">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Respaldo y Restauración Rápida</div>
+                <div class="card-subtitle">Punto de restauración creado antes de la plantilla ATS ejecutiva (código + Oracle 19c + dump Data Pump).</div>
+              </div>
+              <span class="badge badge-ok">v2.0-pre-ats-template</span>
+            </div>
+            <div class="profile-check-list">
+              <div class="profile-check-row">
+                <span>Crear respaldo nuevo</span>
+                <code>.\scripts\respaldo.ps1 -Nombre "mi-respaldo" -CrearTag</code>
+              </div>
+              <div class="profile-check-row">
+                <span>Volver a la versión anterior</span>
+                <code>.\scripts\restaurar_version.ps1 -Tag "v2.0-pre-ats-template" -CarpetaRespaldo "backups/v2.0-pre-ats-template"</code>
+              </div>
+            </div>
           </div>
 
           <div class="card mt-20" style="max-width:740px;">

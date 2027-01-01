@@ -26,7 +26,7 @@ from app.database import (
 )
 from app.exporters import export_cv_to_docx, export_cv_to_pdf, safe_filename
 from app.parsers import extract_text_from_upload
-from app.profile_extractor import _friendly_gemini_error, extract_profile
+from app.profile_extractor import _friendly_gemini_error, extract_profile, sync_skills_fields
 from app.schemas import AdaptedCVUpdate, JobInput, MasterProfile, SettingsUpdate
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -66,7 +66,8 @@ def api_get_profile() -> Dict[str, Any]:
 
 @app.put("/api/profile")
 def api_save_profile(payload: MasterProfile) -> Dict[str, Any]:
-    saved = save_master_profile(payload.model_dump())
+    clean = sync_skills_fields(payload.model_dump())
+    saved = save_master_profile(clean)
     return {"mensaje": "Perfil maestro guardado correctamente.", "perfil": saved}
 
 
@@ -167,7 +168,7 @@ def api_update_history_item(record_id: str, payload: AdaptedCVUpdate) -> Dict[st
     incoming = payload.contenido.model_dump()
 
     # Candado de integridad: los datos fijos del registro se conservan intactos;
-    # solo se actualizan resumen, tareas de cada experiencia y lista de habilidades.
+    # solo se actualizan resumen, tareas de cada experiencia, logros de proyectos y habilidades.
     incoming_tasks_by_id = {
         str(e.get("id")): e.get("tareas", [])
         for e in (incoming.get("experiencias") or [])
@@ -182,15 +183,33 @@ def api_update_history_item(record_id: str, payload: AdaptedCVUpdate) -> Dict[st
             ]
         locked_experiences.append(exp_copy)
 
-    content_dict = {
-        "datos_personales": old_content.get("datos_personales") or incoming.get("datos_personales") or {},
-        "resumen": str(incoming.get("resumen") or "").strip(),
-        "experiencias": locked_experiences if locked_experiences else (incoming.get("experiencias") or []),
-        "educacion": old_content.get("educacion") or incoming.get("educacion") or [],
-        "habilidades": [str(s).strip() for s in (incoming.get("habilidades") or []) if str(s).strip()],
-        "certificaciones": old_content.get("certificaciones") or incoming.get("certificaciones") or [],
-        "idiomas": old_content.get("idiomas") or incoming.get("idiomas") or [],
+    incoming_proj_logros_by_id = {
+        str(p.get("id")): p.get("logros", [])
+        for p in (incoming.get("proyectos") or [])
     }
+    locked_projects = []
+    for old_proj in (old_content.get("proyectos") or []):
+        proj_copy = dict(old_proj)
+        pid = str(proj_copy.get("id"))
+        if pid in incoming_proj_logros_by_id:
+            proj_copy["logros"] = [
+                str(l).strip() for l in incoming_proj_logros_by_id[pid] if str(l).strip()
+            ]
+        locked_projects.append(proj_copy)
+
+    content_dict = sync_skills_fields(
+        {
+            "datos_personales": old_content.get("datos_personales") or incoming.get("datos_personales") or {},
+            "resumen": str(incoming.get("resumen") or "").strip(),
+            "experiencias": locked_experiences,
+            "proyectos": locked_projects,
+            "educacion": old_content.get("educacion") or incoming.get("educacion") or [],
+            "habilidades": [str(s).strip() for s in (incoming.get("habilidades") or []) if str(s).strip()],
+            "habilidades_categorizadas": incoming.get("habilidades_categorizadas") or [],
+            "certificaciones": old_content.get("certificaciones") or incoming.get("certificaciones") or [],
+            "idiomas": old_content.get("idiomas") or incoming.get("idiomas") or [],
+        }
+    )
     recalculated = compute_ats_analysis(
         content=content_dict,
         titulo_puesto=payload.titulo_puesto,

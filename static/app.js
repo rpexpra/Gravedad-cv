@@ -263,9 +263,10 @@ function renderProfileChecklist(profile) {
   const rows = [
     ["Datos personales", Boolean(dp.nombre && dp.correo), dp.nombre ? "Completado" : "Falta cargar"],
     ["Resumen profesional", Boolean((profile?.resumen || "").trim()), (profile?.resumen || "").trim() ? "Listo" : "Vacío"],
+    ["Habilidades técnicas", (profile?.habilidades || []).length > 0, `${(profile?.habilidades || []).length} habilidad(es)`],
     ["Experiencias laborales", (profile?.experiencias || []).length > 0, `${(profile?.experiencias || []).length} empleo(s)`],
+    ["Proyectos destacados", (profile?.proyectos || []).length > 0, `${(profile?.proyectos || []).length} proyecto(s)`],
     ["Tareas / logros base", totalTasks > 0, `${totalTasks} línea(s)`],
-    ["Habilidades", (profile?.habilidades || []).length > 0, `${(profile?.habilidades || []).length} habilidad(es)`],
     ["Educación", (profile?.educacion || []).length > 0, `${(profile?.educacion || []).length} registro(s)`],
   ];
   $("#dashboardProfileChecklist").innerHTML = rows
@@ -332,6 +333,31 @@ function initProfileEvents() {
   $("#btnAddExperience").addEventListener("click", () => {
     addExperienceCard({ id: uid(), empresa: "", puesto: "", fecha_inicio: "", fecha_fin: "", ubicacion: "", tareas: [] });
   });
+  $("#btnAddProject").addEventListener("click", () => {
+    addProjectCard({ id: uid(), nombre: "", empresa: "", anio: "", logros: [] });
+  });
+  $("#btnAddSkillCategory").addEventListener("click", () => {
+    addSkillCategoryCard({ categoria: "", habilidades: [] });
+  });
+  $("#btnApplySkillTemplate").addEventListener("click", () => {
+    const existingNames = new Set(
+      $$("#skillCategoriesContainer .skill-cat-name").map((i) => i.value.trim().toLowerCase())
+    );
+    const template = [
+      "Bases de datos y lenguajes",
+      "Herramientas y entornos",
+      "Cloud e integración",
+      "Competencias clave",
+    ];
+    let added = 0;
+    template.forEach((name) => {
+      if (!existingNames.has(name.toLowerCase())) {
+        addSkillCategoryCard({ categoria: name, habilidades: [] });
+        added++;
+      }
+    });
+    toast(added ? `Se agregaron ${added} categorías técnicas listas para llenar.` : "Las categorías de la plantilla ya existen.");
+  });
   $("#btnAddEducation").addEventListener("click", () => {
     addEducationCard({ id: uid(), institucion: "", titulo: "", fecha_inicio: "", fecha_fin: "", detalle: "" });
   });
@@ -386,13 +412,24 @@ function populateProfileForm(profile) {
   $("#p_linkedin").value = dp.linkedin || "";
   $("#p_portafolio").value = dp.portafolio || "";
   $("#p_resumen").value = profile?.resumen || "";
-  $("#p_habilidades").value = (profile?.habilidades || []).join(", ");
   $("#p_certificaciones").value = (profile?.certificaciones || []).join("\n");
 
   const origin = profile?.nombre_archivo_origen
     ? `Último archivo procesado: ${profile.nombre_archivo_origen}${profile.updated_at ? ` · Guardado: ${profile.updated_at}` : ""}`
     : "Acepta archivos PDF (.pdf) y Word (.docx).";
   $("#profileOriginInfo").textContent = origin;
+
+  // Habilidades técnicas categorizadas (con compatibilidad con perfiles planos anteriores)
+  const catBox = $("#skillCategoriesContainer");
+  catBox.innerHTML = "";
+  const cats = profile?.habilidades_categorizadas || [];
+  if (cats.length > 0) {
+    cats.forEach((c) => addSkillCategoryCard(c));
+  } else if ((profile?.habilidades || []).length > 0) {
+    addSkillCategoryCard({ categoria: "Habilidades técnicas", habilidades: profile.habilidades });
+  } else {
+    addSkillCategoryCard({ categoria: "Bases de datos y lenguajes", habilidades: [] });
+  }
 
   const expBox = $("#experiencesContainer");
   expBox.innerHTML = "";
@@ -402,6 +439,10 @@ function populateProfileForm(profile) {
   } else {
     exps.forEach((e) => addExperienceCard(e));
   }
+
+  const projBox = $("#projectsContainer");
+  projBox.innerHTML = "";
+  (profile?.proyectos || []).forEach((p) => addProjectCard(p));
 
   const eduBox = $("#educationContainer");
   eduBox.innerHTML = "";
@@ -512,11 +553,91 @@ function addLanguageCard(lang) {
   $("#languagesContainer").appendChild(el);
 }
 
+function addSkillCategoryCard(cat, targetSelector = "#skillCategoriesContainer") {
+  const el = document.createElement("div");
+  el.className = "sub-card skill-cat-item";
+  el.innerHTML = `
+    <div class="form-grid" style="align-items:start;">
+      <div class="field">
+        <label>Categoría</label>
+        <input type="text" class="skill-cat-name" value="${esc(cat.categoria)}" placeholder="Ej. Bases de datos y lenguajes" />
+      </div>
+      <div class="field">
+        <label style="display:flex; justify-content:space-between; align-items:center;">
+          <span>Habilidades (separadas por coma o ·)</span>
+          <button type="button" class="btn btn-danger btn-sm btn-remove-item" style="padding:2px 8px;">Quitar</button>
+        </label>
+        <input type="text" class="skill-cat-items" value="${esc((cat.habilidades || []).join(" · "))}" placeholder="PL/SQL · SQL · Optimización de consultas · Python" />
+      </div>
+    </div>`;
+  el.querySelector(".btn-remove-item").addEventListener("click", () => el.remove());
+  $(targetSelector).appendChild(el);
+}
+
+function addProjectCard(proj) {
+  const id = proj.id || uid();
+  const el = document.createElement("div");
+  el.className = "sub-card proj-item";
+  el.dataset.id = id;
+  el.innerHTML = `
+    <div class="sub-card-head">
+      <div class="sub-card-title">
+        <span>Proyecto destacado</span>
+        <span class="badge badge-lock">Nombre/Contexto/Año fijos</span>
+      </div>
+      <button type="button" class="btn btn-danger btn-sm btn-remove-item">Eliminar</button>
+    </div>
+    <div class="form-grid-3">
+      <div class="field">
+        <label>Nombre del proyecto</label>
+        <input type="text" class="proj-nombre" value="${esc(proj.nombre)}" placeholder="Ej. Migración de base de datos a OCI" />
+      </div>
+      <div class="field">
+        <label>Empresa o contexto</label>
+        <input type="text" class="proj-empresa" value="${esc(proj.empresa)}" placeholder="Ej. Empresa SA" />
+      </div>
+      <div class="field">
+        <label>Año</label>
+        <input type="text" class="proj-anio" value="${esc(proj.anio)}" placeholder="Ej. 2025" />
+      </div>
+      <div class="field full">
+        <label>Logros y resultados (uno por línea)</label>
+        <textarea class="proj-logros" rows="3" placeholder="Migración de esquema OLTP de 4 TB a OCI con Data Pump...&#10;Resultado: corte de 30 minutos y cero pérdida de datos.">${esc((proj.logros || []).join("\n"))}</textarea>
+      </div>
+    </div>`;
+  el.querySelector(".btn-remove-item").addEventListener("click", () => el.remove());
+  $("#projectsContainer").appendChild(el);
+}
+
 function parseListField(text) {
   return text
-    .split(/[\n,;]+/)
+    .split(/[\n,;·•]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function collectSkillCategories(selector) {
+  return $$(`${selector} .skill-cat-item`)
+    .map((el) => ({
+      categoria: el.querySelector(".skill-cat-name").value.trim(),
+      habilidades: parseListField(el.querySelector(".skill-cat-items").value),
+    }))
+    .filter((c) => c.categoria || c.habilidades.length);
+}
+
+function flattenSkillCategories(cats) {
+  const seen = new Set();
+  const out = [];
+  (cats || []).forEach((c) => {
+    (c.habilidades || []).forEach((s) => {
+      const k = s.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(s);
+      }
+    });
+  });
+  return out;
 }
 
 function collectProfileForm() {
@@ -535,6 +656,23 @@ function collectProfileForm() {
         .filter(Boolean),
     }))
     .filter((e) => e.puesto || e.empresa || e.tareas.length);
+
+  const proyectos = $$("#projectsContainer .proj-item")
+    .map((el) => ({
+      id: el.dataset.id || uid(),
+      nombre: el.querySelector(".proj-nombre").value.trim(),
+      empresa: el.querySelector(".proj-empresa").value.trim(),
+      anio: el.querySelector(".proj-anio").value.trim(),
+      logros: el
+        .querySelector(".proj-logros")
+        .value.split("\n")
+        .map((t) => t.replace(/^[•·\-*\s]+/, "").trim())
+        .filter(Boolean),
+    }))
+    .filter((p) => p.nombre || p.logros.length);
+
+  const habilidades_categorizadas = collectSkillCategories("#skillCategoriesContainer");
+  const habilidades = flattenSkillCategories(habilidades_categorizadas);
 
   const educacion = $$("#educationContainer .edu-item")
     .map((el) => ({
@@ -566,8 +704,10 @@ function collectProfileForm() {
     },
     resumen: $("#p_resumen").value.trim(),
     experiencias,
+    proyectos,
     educacion,
-    habilidades: parseListField($("#p_habilidades").value),
+    habilidades,
+    habilidades_categorizadas,
     certificaciones: $("#p_certificaciones")
       .value.split("\n")
       .map((s) => s.trim())
@@ -707,7 +847,16 @@ function renderAdaptedRecord(record) {
   // Editor editable
   const content = record.contenido || {};
   $("#ed_resumen").value = content.resumen || "";
-  $("#ed_habilidades").value = (content.habilidades || []).join(", ");
+
+  // Habilidades categorizadas en editor
+  const edCatBox = $("#ed_skill_categories");
+  edCatBox.innerHTML = "";
+  const edCats = content.habilidades_categorizadas || [];
+  if (edCats.length > 0) {
+    edCats.forEach((c) => addSkillCategoryCard(c, "#ed_skill_categories"));
+  } else {
+    addSkillCategoryCard({ categoria: "Habilidades técnicas", habilidades: content.habilidades || [] }, "#ed_skill_categories");
+  }
 
   const expBox = $("#ed_experiences");
   expBox.innerHTML = "";
@@ -729,6 +878,35 @@ function renderAdaptedRecord(record) {
       </div>`;
     expBox.appendChild(el);
   });
+
+  // Proyectos destacados en editor
+  const projWrap = $("#ed_projects_wrap");
+  const projBox = $("#ed_projects");
+  projBox.innerHTML = "";
+  const projs = content.proyectos || [];
+  if (projs.length > 0) {
+    projWrap.style.display = "block";
+    projs.forEach((p) => {
+      const el = document.createElement("div");
+      el.className = "sub-card ed-proj-item";
+      el.dataset.id = p.id || uid();
+      const meta = [p.empresa, p.anio].filter(Boolean).join(" · ");
+      el.innerHTML = `
+        <div class="sub-card-head">
+          <div class="sub-card-title">
+            <span>${esc(p.nombre || "Proyecto")}</span>
+            <span class="badge badge-lock">🔒 ${esc(meta || "Datos fijos")}</span>
+          </div>
+        </div>
+        <div class="field">
+          <label>Logros y resultados (uno por línea)</label>
+          <textarea class="ed-proj-logros" rows="3">${esc((p.logros || []).join("\n"))}</textarea>
+        </div>`;
+      projBox.appendChild(el);
+    });
+  } else {
+    projWrap.style.display = "none";
+  }
 
   renderCompareDiff(record.antes, content);
   renderPaperPreview(content);
@@ -798,20 +976,37 @@ function renderDonutAndBreakdown(an) {
 function collectEditedAdaptedContent() {
   const base = JSON.parse(JSON.stringify(state.currentAdapted.contenido || {}));
   base.resumen = $("#ed_resumen").value.trim();
-  base.habilidades = parseListField($("#ed_habilidades").value);
+  const cats = collectSkillCategories("#ed_skill_categories");
+  base.habilidades_categorizadas = cats;
+  base.habilidades = flattenSkillCategories(cats);
 
   const mapTasks = {};
   $$("#ed_experiences .ed-exp-item").forEach((el) => {
     mapTasks[el.dataset.id] = el
       .querySelector(".ed-exp-tareas")
       .value.split("\n")
-      .map((t) => t.replace(/^[•\-*\s]+/, "").trim())
+      .map((t) => t.replace(/^[•·\-*\s]+/, "").trim())
       .filter(Boolean);
   });
 
   (base.experiencias || []).forEach((exp) => {
     if (mapTasks[exp.id] !== undefined) {
       exp.tareas = mapTasks[exp.id];
+    }
+  });
+
+  const mapLogros = {};
+  $$("#ed_projects .ed-proj-item").forEach((el) => {
+    mapLogros[el.dataset.id] = el
+      .querySelector(".ed-proj-logros")
+      .value.split("\n")
+      .map((t) => t.replace(/^[•·\-*\s]+/, "").trim())
+      .filter(Boolean);
+  });
+
+  (base.proyectos || []).forEach((proj) => {
+    if (mapLogros[proj.id] !== undefined) {
+      proj.logros = mapLogros[proj.id];
     }
   });
   return base;
@@ -873,15 +1068,45 @@ function renderCompareDiff(before, after) {
       </div>`;
   });
 
+  const formatSkillsBlock = (obj) => {
+    const cats = obj?.habilidades_categorizadas || [];
+    if (cats.length) {
+      return cats
+        .map((c) => `<div><strong>${esc(c.categoria)}:</strong> ${esc((c.habilidades || []).join(" · "))}</div>`)
+        .join("");
+    }
+    return `<p>${esc((obj?.habilidades || []).join(" · ") || "—")}</p>`;
+  };
+
+  if ((a.proyectos || []).length || (b.proyectos || []).length) {
+    const bProjMap = {};
+    (b.proyectos || []).forEach((p) => { bProjMap[p.id] = p; });
+    (a.proyectos || []).forEach((p) => {
+      const bp = bProjMap[p.id] || { logros: [] };
+      html += `
+        <div class="card-title mb-12" style="font-size:0.94rem;">Proyecto: ${esc(p.nombre)}</div>
+        <div class="diff-grid mb-16">
+          <div class="diff-box">
+            <h4>Logros Anteriores</h4>
+            <ul>${(bp.logros || []).map((l) => `<li>${esc(l)}</li>`).join("") || "<li>Sin logros previos.</li>"}</ul>
+          </div>
+          <div class="diff-box after">
+            <h4>Logros Adaptados</h4>
+            <ul>${(p.logros || []).map((l) => `<li>${esc(l)}</li>`).join("") || "<li>Sin logros.</li>"}</ul>
+          </div>
+        </div>`;
+    });
+  }
+
   html += `
     <div class="diff-grid">
       <div class="diff-box">
-        <h4>Orden Anterior de Habilidades</h4>
-        <p>${esc((b.habilidades || []).join(" · ") || "—")}</p>
+        <h4>Habilidades Técnicas Anteriores</h4>
+        ${formatSkillsBlock(b)}
       </div>
       <div class="diff-box after">
-        <h4>Orden Priorizado para la Vacante</h4>
-        <p>${esc((a.habilidades || []).join(" · ") || "—")}</p>
+        <h4>Habilidades Técnicas Priorizadas</h4>
+        ${formatSkillsBlock(a)}
       </div>
     </div>`;
 
@@ -892,45 +1117,67 @@ function renderPaperPreview(content) {
   const dp = content?.datos_personales || {};
   const contact = [dp.ubicacion, dp.telefono, dp.correo, dp.linkedin, dp.portafolio].filter(Boolean).join("  |  ");
   let html = `
-    <h1>${esc(dp.nombre || "CURRÍCULUM VITAE")}</h1>
+    <h1>${esc((dp.nombre || "CURRÍCULUM VITAE").toUpperCase())}</h1>
     ${dp.titulo_profesional ? `<div class="paper-role">${esc(dp.titulo_profesional)}</div>` : ""}
     <div class="paper-contact">${esc(contact)}</div>`;
 
   if (content.resumen) {
-    html += `<h2>Resumen Profesional</h2><p style="font-size:0.92rem;">${esc(content.resumen)}</p>`;
+    html += `<h2>Resumen Profesional</h2><p style="font-size:0.91rem;">${esc(content.resumen)}</p>`;
   }
+
+  const cats = content.habilidades_categorizadas || [];
+  if (cats.length) {
+    html += `<h2>Habilidades Técnicas</h2>`;
+    cats.forEach((c) => {
+      if ((c.habilidades || []).length) {
+        html += `<div class="paper-skill-row"><strong>${esc(c.categoria)}:</strong> ${esc(c.habilidades.join(" · "))}</div>`;
+      }
+    });
+  } else if ((content.habilidades || []).length) {
+    html += `<h2>Habilidades Técnicas</h2><p style="font-size:0.91rem;">${esc(content.habilidades.join(" · "))}</p>`;
+  }
+
   if ((content.experiencias || []).length) {
-    html += `<h2>Experiencia Laboral</h2>`;
+    html += `<h2>Experiencia Profesional</h2>`;
     content.experiencias.forEach((e) => {
-      const head = [e.puesto, e.empresa].filter(Boolean).join(" — ");
       const dates = [e.fecha_inicio, e.fecha_fin].filter(Boolean).join(" – ");
-      const meta = [dates, e.ubicacion].filter(Boolean).join("  |  ");
-      html += `<div class="exp-head">${esc(head)}</div>`;
+      const empLoc = [e.empresa, e.ubicacion].filter(Boolean).join(" — ");
+      const meta = [empLoc, dates].filter(Boolean).join("  |  ");
+      html += `<div class="exp-head">${esc(e.puesto || e.empresa || "")}</div>`;
       if (meta) html += `<div class="exp-meta">${esc(meta)}</div>`;
       if ((e.tareas || []).length) {
         html += `<ul>${e.tareas.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
       }
     });
   }
-  if ((content.habilidades || []).length) {
-    html += `<h2>Habilidades</h2><p style="font-size:0.92rem;">${esc(content.habilidades.join("  •  "))}</p>`;
+
+  if ((content.proyectos || []).length) {
+    html += `<h2>Proyectos Destacados</h2>`;
+    content.proyectos.forEach((p) => {
+      const head = [p.nombre, p.empresa, p.anio].filter(Boolean).join("  |  ");
+      html += `<div class="exp-head">${esc(head)}</div>`;
+      if ((p.logros || []).length) {
+        html += `<ul>${p.logros.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`;
+      }
+    });
   }
+
   if ((content.educacion || []).length) {
     html += `<h2>Educación</h2>`;
     content.educacion.forEach((ed) => {
-      const head = [ed.titulo, ed.institucion].filter(Boolean).join(" — ");
       const dates = [ed.fecha_inicio, ed.fecha_fin].filter(Boolean).join(" – ");
-      const meta = [dates, ed.detalle].filter(Boolean).join("  |  ");
-      html += `<div class="exp-head">${esc(head)}</div>`;
+      const meta = [ed.institucion, dates, ed.detalle].filter(Boolean).join("  |  ");
+      html += `<div class="exp-head">${esc(ed.titulo || ed.institucion || "")}</div>`;
       if (meta) html += `<div class="exp-meta">${esc(meta)}</div>`;
     });
   }
   if ((content.certificaciones || []).length) {
-    html += `<h2>Certificaciones y Cursos</h2><ul>${content.certificaciones.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`;
+    html += `<h2>Certificaciones</h2><ul>${content.certificaciones.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`;
   }
   if ((content.idiomas || []).length) {
-    const langs = content.idiomas.map((i) => (i.nivel ? `${i.idioma} (${i.nivel})` : i.idioma));
-    html += `<h2>Idiomas</h2><p style="font-size:0.92rem;">${esc(langs.join("  •  "))}</p>`;
+    html += `<h2>Idiomas</h2><ul>${content.idiomas
+      .map((i) => (i.nivel ? `<li><strong>${esc(i.idioma)}:</strong> ${esc(i.nivel)}</li>` : `<li>${esc(i.idioma)}</li>`))
+      .join("")}</ul>`;
   }
   $("#atsPaperPreview").innerHTML = html;
 }

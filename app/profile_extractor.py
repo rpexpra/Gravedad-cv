@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Set, Tuple
 
 from google import genai
 from google.genai import types
@@ -19,12 +19,16 @@ SECTION_PATTERNS = {
         r"^(experiencia|experiencia laboral|experiencia profesional|trayectoria|historial laboral|empleos)[:\s]*$",
         re.IGNORECASE,
     ),
+    "proyectos": re.compile(
+        r"^(proyectos|proyectos destacados|portafolio de proyectos|iniciativas clave)[:\s]*$",
+        re.IGNORECASE,
+    ),
     "educacion": re.compile(
         r"^(educaci[oó]n|formaci[oó]n|formaci[oó]n acad[eé]mica|estudios|acad[eé]mico)[:\s]*$",
         re.IGNORECASE,
     ),
     "habilidades": re.compile(
-        r"^(habilidades|competencias|aptitudes|conocimientos|herramientas|tecnolog[ií]as|habilidades t[eé]cnicas|skills)[:\s]*$",
+        r"^(habilidades|habilidades t[eé]cnicas|competencias|aptitudes|conocimientos|herramientas|tecnolog[ií]as|skills)[:\s]*$",
         re.IGNORECASE,
     ),
     "certificaciones": re.compile(
@@ -49,6 +53,76 @@ DATE_RANGE_RE = re.compile(
 
 def _uid() -> str:
     return uuid.uuid4().hex[:8]
+
+
+def _dedupe_skills(skills: List[str]) -> List[str]:
+    out: List[str] = []
+    seen: Set[str] = set()
+    for raw in skills:
+        clean = str(raw).strip(" •·-–—,\t*")
+        if clean and clean.lower() not in seen:
+            seen.add(clean.lower())
+            out.append(clean)
+    return out
+
+
+def sync_skills_fields(data: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Mantiene sincronizados 'habilidades_categorizadas' y la lista plana 'habilidades'.
+    Garantiza retrocompatibilidad total con perfiles y CVs antiguos.
+    """
+    raw_cats = data.get("habilidades_categorizadas") or []
+    clean_cats: List[Dict[str, Any]] = []
+    flattened: List[str] = []
+
+    for cat in raw_cats:
+        if not isinstance(cat, dict):
+            continue
+        cat_name = str(cat.get("categoria") or "").strip(" :*")
+        raw_items = cat.get("habilidades") or []
+        if isinstance(raw_items, str):
+            raw_items = re.split(r"[,;|•·\n]+", raw_items)
+        items = _dedupe_skills([str(i) for i in raw_items])
+        if cat_name or items:
+            clean_cats.append(
+                {
+                    "categoria": cat_name or "Habilidades técnicas",
+                    "habilidades": items,
+                }
+            )
+            flattened.extend(items)
+
+    flat_existing = _dedupe_skills([str(h) for h in (data.get("habilidades") or [])])
+    if clean_cats:
+        data["habilidades_categorizadas"] = clean_cats
+        data["habilidades"] = _dedupe_skills(flattened)
+    else:
+        data["habilidades_categorizadas"] = []
+        data["habilidades"] = flat_existing
+    return data
+
+
+def _parse_json_response(raw_text: str) -> Dict[str, Any]:
+    txt = (raw_text or "").strip()
+    if txt.startswith("```"):
+        txt = re.sub(r"^```(?:json)?\s*", "", txt, flags=re.IGNORECASE)
+        txt = re.sub(r"\s*```$", "", txt)
+    data = json.loads(txt)
+    if not isinstance(data, dict):
+        raise ValueError("Respuesta JSON inesperada de Gemini")
+    return data
+
+
+def _friendly_gemini_error(exc: Exception) -> str:
+    txt = str(exc)
+    low = txt.lower()
+    if "429" in low or "quota" in low or "rate limit" in low:
+        return "se alcanzó temporalmente el límite gratuito de la API de Gemini"
+    if "api_key_invalid" in low or "401" in low or "invalid api key" in low or "403" in low:
+        return "la API Key de Gemini no es válida o no tiene permisos"
+    if "not found" in low or "404" in low:
+        return "el modelo de Gemini seleccionado no está disponible"
+    return "no se pudo conectar con Gemini en este momento"
 
 
 def extract_profile(raw_text: str, filename: str) -> Tuple[Dict[str, Any], bool, str]:
@@ -90,41 +164,20 @@ def extract_profile(raw_text: str, filename: str) -> Tuple[Dict[str, Any], bool,
     )
 
 
-def _parse_json_response(raw_text: str) -> Dict[str, Any]:
-    txt = (raw_text or "").strip()
-    if txt.startswith("```"):
-        txt = re.sub(r"^```(?:json)?\s*", "", txt, flags=re.IGNORECASE)
-        txt = re.sub(r"\s*```$", "", txt)
-    data = json.loads(txt)
-    if not isinstance(data, dict):
-        raise ValueError("Respuesta JSON inesperada de Gemini")
-    return data
-
-
-def _friendly_gemini_error(exc: Exception) -> str:
-    txt = str(exc)
-    low = txt.lower()
-    if "429" in low or "quota" in low or "rate limit" in low:
-        return "se alcanzó temporalmente el límite gratuito de la API de Gemini"
-    if "api_key_invalid" in low or "401" in low or "invalid api key" in low or "403" in low:
-        return "la API Key de Gemini no es válida o no tiene permisos"
-    if "not found" in low or "404" in low:
-        return "el modelo de Gemini seleccionado no está disponible"
-    return "no se pudo conectar con Gemini en este momento"
-
-
 def _extract_with_gemini(raw_text: str, api_key: str, model: str) -> Dict[str, Any]:
     client = genai.Client(api_key=api_key)
     prompt = f"""
-Eres un extractor experto de currículums en español.
-Analiza el siguiente texto de un currículum y devuélvelo estructurado en JSON EXACTO.
+Eres un extractor experto de currículums ATS en español.
+Analiza el siguiente texto de un currículum y devuélvelo estructurado en JSON EXACTO siguiendo esta plantilla ejecutiva.
 
 REGLAS ESTRICTAS:
 1. NO inventes información. Si un campo no aparece, déjalo como cadena vacía "" o lista vacía [].
-2. Conserva fielmente nombres, correos, teléfonos, empresas, puestos, fechas, educación, certificaciones e idiomas.
-3. En "tareas", separa cada responsabilidad o logro como un elemento limpio de la lista (sin viñetas al inicio).
-4. En "habilidades", lista cada habilidad técnica o blanda por separado.
-5. Todo el resultado debe respetar el español original del currículum.
+2. Conserva fielmente nombres, correos, teléfonos, empresas, puestos, fechas, proyectos, educación, certificaciones e idiomas.
+3. En "habilidades_categorizadas", agrupa las habilidades REALES encontradas en categorías lógicas adaptadas al perfil del candidato (por ejemplo en TI/datos: "Bases de datos y lenguajes", "Herramientas y entornos", "Cloud e integración", "Competencias clave"; en otras áreas usa categorías propias de esa profesión).
+4. En "habilidades", coloca la lista plana sin duplicados de TODAS esas habilidades.
+5. En "tareas" y "logros", separa cada responsabilidad o resultado como un elemento limpio (sin viñetas al inicio).
+6. En "proyectos", extrae los proyectos destacados si el currículum los incluye.
+7. Todo el resultado debe respetar el español original del currículum.
 
 Esquema JSON obligatorio:
 {{
@@ -138,6 +191,13 @@ Esquema JSON obligatorio:
     "portafolio": ""
   }},
   "resumen": "",
+  "habilidades_categorizadas": [
+    {{
+      "categoria": "",
+      "habilidades": ["", ""]
+    }}
+  ],
+  "habilidades": [""],
   "experiencias": [
     {{
       "empresa": "",
@@ -146,6 +206,14 @@ Esquema JSON obligatorio:
       "fecha_fin": "",
       "ubicacion": "",
       "tareas": ["", ""]
+    }}
+  ],
+  "proyectos": [
+    {{
+      "nombre": "",
+      "empresa": "",
+      "anio": "",
+      "logros": ["", ""]
     }}
   ],
   "educacion": [
@@ -157,7 +225,6 @@ Esquema JSON obligatorio:
       "detalle": ""
     }}
   ],
-  "habilidades": [""],
   "certificaciones": [""],
   "idiomas": [
     {{
@@ -191,7 +258,7 @@ def _normalize_profile_dict(data: Dict[str, Any]) -> Dict[str, Any]:
     for item in data.get("experiencias") or []:
         if not isinstance(item, dict):
             continue
-        tareas = [str(t).strip(" •-–—\t") for t in (item.get("tareas") or []) if str(t).strip()]
+        tareas = [str(t).strip(" •·-–—\t") for t in (item.get("tareas") or []) if str(t).strip()]
         exps.append(
             {
                 "id": str(item.get("id") or _uid()),
@@ -203,6 +270,23 @@ def _normalize_profile_dict(data: Dict[str, Any]) -> Dict[str, Any]:
                 "tareas": tareas,
             }
         )
+
+    projs = []
+    for item in data.get("proyectos") or []:
+        if not isinstance(item, dict):
+            continue
+        logros = [str(l).strip(" •·-–—\t") for l in (item.get("logros") or []) if str(l).strip()]
+        nombre = str(item.get("nombre") or "").strip()
+        if nombre or logros:
+            projs.append(
+                {
+                    "id": str(item.get("id") or _uid()),
+                    "nombre": nombre,
+                    "empresa": str(item.get("empresa") or "").strip(),
+                    "anio": str(item.get("anio") or "").strip(),
+                    "logros": logros,
+                }
+            )
 
     edus = []
     for item in data.get("educacion") or []:
@@ -235,17 +319,9 @@ def _normalize_profile_dict(data: Dict[str, Any]) -> Dict[str, Any]:
                 }
             )
 
-    habilidades = []
-    seen_h = set()
-    for h in data.get("habilidades") or []:
-        hs = str(h).strip(" •-–—,\t")
-        if hs and hs.lower() not in seen_h:
-            seen_h.add(hs.lower())
-            habilidades.append(hs)
+    certs = [str(c).strip(" •·-–—\t") for c in (data.get("certificaciones") or []) if str(c).strip()]
 
-    certs = [str(c).strip(" •-–—\t") for c in (data.get("certificaciones") or []) if str(c).strip()]
-
-    return {
+    result = {
         "datos_personales": {
             "nombre": str(dp.get("nombre") or "").strip(),
             "titulo_profesional": str(dp.get("titulo_profesional") or "").strip(),
@@ -257,11 +333,14 @@ def _normalize_profile_dict(data: Dict[str, Any]) -> Dict[str, Any]:
         },
         "resumen": str(data.get("resumen") or "").strip(),
         "experiencias": exps,
+        "proyectos": projs,
         "educacion": edus,
-        "habilidades": habilidades,
+        "habilidades": data.get("habilidades") or [],
+        "habilidades_categorizadas": data.get("habilidades_categorizadas") or [],
         "certificaciones": certs,
         "idiomas": langs,
     }
+    return sync_skills_fields(result)
 
 
 def _extract_local(raw_text: str) -> Dict[str, Any]:
@@ -273,13 +352,12 @@ def _extract_local(raw_text: str) -> Dict[str, Any]:
     linkedin_match = LINKEDIN_RE.search(raw_text)
     url_match = URL_RE.search(raw_text)
 
-    # Dividir por secciones detectadas
     sections: Dict[str, List[str]] = {"encabezado": []}
     current = "encabezado"
     for line in lines:
         if not line:
             continue
-        clean_hdr = line.strip(": ")
+        clean_hdr = line.strip(": #*")
         matched_section = None
         if len(clean_hdr) <= 45:
             for key, pattern in SECTION_PATTERNS.items():
@@ -293,37 +371,51 @@ def _extract_local(raw_text: str) -> Dict[str, Any]:
             sections.setdefault(current, []).append(line)
 
     header_lines = sections.get("encabezado", [])
-    nombre = header_lines[0] if header_lines else (non_empty[0] if non_empty else "")
+    nombre = header_lines[0].strip("#* ") if header_lines else (non_empty[0] if non_empty else "")
     if len(nombre) > 65 or "@" in nombre:
         nombre = ""
 
     titulo_profesional = ""
     if len(header_lines) > 1:
-        cand = header_lines[1]
+        cand = header_lines[1].strip("#* ")
         if "@" not in cand and not PHONE_RE.fullmatch(cand) and "linkedin" not in cand.lower():
             titulo_profesional = cand
 
     resumen = " ".join(sections.get("resumen", [])).strip()
-
     experiencias = _parse_local_experiences(sections.get("experiencia", []))
+    proyectos = _parse_local_projects(sections.get("proyectos", []))
     educacion = _parse_local_education(sections.get("educacion", []))
 
     habilidades: List[str] = []
+    habilidades_cat: List[Dict[str, Any]] = []
     for ln in sections.get("habilidades", []):
-        for part in re.split(r"[,;|•·]+", ln):
-            item = part.strip(" -–—\t.")
-            if 1 < len(item) <= 60:
-                habilidades.append(item)
+        cat_match = re.match(r"^\*{0,2}([^:*]{2,45})\*{0,2}\s*:\s*(.+)$", ln)
+        if cat_match:
+            cat_name = cat_match.group(1).strip(" •-*")
+            raw_items = cat_match.group(2)
+            items = [
+                p.strip(" -–—\t.*")
+                for p in re.split(r"[,;|•·]+", raw_items)
+                if 1 < len(p.strip(" -–—\t.*")) <= 80
+            ]
+            if items:
+                habilidades_cat.append({"categoria": cat_name, "habilidades": items})
+                habilidades.extend(items)
+        else:
+            for part in re.split(r"[,;|•·]+", ln):
+                item = part.strip(" -–—\t.*")
+                if 1 < len(item) <= 70:
+                    habilidades.append(item)
 
     certificaciones = [
-        ln.strip(" •-–—\t")
+        ln.strip(" •·-–—\t")
         for ln in sections.get("certificaciones", [])
-        if ln.strip(" •-–—\t")
+        if ln.strip(" •·-–—\t")
     ]
 
     idiomas = []
     for ln in sections.get("idiomas", []):
-        clean_ln = ln.strip(" •-–—\t")
+        clean_ln = ln.strip(" •·-–—\t")
         if clean_ln:
             parts = re.split(r"[-–—:()]", clean_ln, maxsplit=1)
             idiomas.append(
@@ -346,8 +438,10 @@ def _extract_local(raw_text: str) -> Dict[str, Any]:
             },
             "resumen": resumen,
             "experiencias": experiencias,
+            "proyectos": proyectos,
             "educacion": educacion,
             "habilidades": habilidades,
+            "habilidades_categorizadas": habilidades_cat,
             "certificaciones": certificaciones,
             "idiomas": idiomas,
         }
@@ -367,8 +461,8 @@ def _parse_local_experiences(lines: List[str]) -> List[Dict[str, Any]]:
         if date_m and not is_bullet:
             if current:
                 blocks.append(current)
-            title_part = DATE_RANGE_RE.sub("", ln).strip(" |,-–—")
-            parts = [p.strip() for p in re.split(r"\||–|—| - ", title_part) if p.strip()]
+            title_part = DATE_RANGE_RE.sub("", ln).strip(" |,-–—#")
+            parts = [p.strip(" *") for p in re.split(r"\||–|—| - ", title_part) if p.strip(" *")]
             current = {
                 "id": _uid(),
                 "puesto": parts[0] if parts else title_part,
@@ -381,7 +475,7 @@ def _parse_local_experiences(lines: List[str]) -> List[Dict[str, Any]]:
         elif current is None:
             current = {
                 "id": _uid(),
-                "puesto": ln.strip(" •-–—"),
+                "puesto": ln.strip(" •·-–—#*"),
                 "empresa": "",
                 "fecha_inicio": "",
                 "fecha_fin": "",
@@ -390,10 +484,44 @@ def _parse_local_experiences(lines: List[str]) -> List[Dict[str, Any]]:
             }
         else:
             clean_task = re.sub(r"^[•·\-\*▪◦]\s*", "", ln).strip()
-            if not current["empresa"] and not is_bullet and len(clean_task) < 60:
-                current["empresa"] = clean_task
+            if not current["empresa"] and not is_bullet and len(clean_task) < 70:
+                current["empresa"] = clean_task.strip("* ")
             elif clean_task:
                 current["tareas"].append(clean_task)
+
+    if current:
+        blocks.append(current)
+    return blocks
+
+
+def _parse_local_projects(lines: List[str]) -> List[Dict[str, Any]]:
+    if not lines:
+        return []
+    blocks: List[Dict[str, Any]] = []
+    current: Dict[str, Any] | None = None
+
+    for ln in lines:
+        is_bullet = bool(re.match(r"^[•·\-\*▪◦]\s*", ln))
+        if not is_bullet:
+            if current:
+                blocks.append(current)
+            parts = [p.strip(" *#") for p in ln.split("|") if p.strip(" *#")]
+            nombre = parts[0] if parts else ln.strip(" *#")
+            empresa = parts[1] if len(parts) > 1 else ""
+            anio = parts[2] if len(parts) > 2 else ""
+            current = {
+                "id": _uid(),
+                "nombre": nombre,
+                "empresa": empresa,
+                "anio": anio,
+                "logros": [],
+            }
+        else:
+            clean_logro = re.sub(r"^[•·\-\*▪◦]\s*", "", ln).strip()
+            if current is None:
+                current = {"id": _uid(), "nombre": "Proyecto", "empresa": "", "anio": "", "logros": []}
+            if clean_logro:
+                current["logros"].append(clean_logro)
 
     if current:
         blocks.append(current)
@@ -406,7 +534,7 @@ def _parse_local_education(lines: List[str]) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = []
     for ln in lines:
         date_m = DATE_RANGE_RE.search(ln)
-        clean = DATE_RANGE_RE.sub("", ln).strip(" •-–—|,")
+        clean = DATE_RANGE_RE.sub("", ln).strip(" •·-–—|,*")
         parts = [p.strip() for p in re.split(r"\||–|—| - ", clean) if p.strip()]
         if parts:
             items.append(
@@ -426,6 +554,9 @@ def _ensure_ids(profile: Dict[str, Any]) -> Dict[str, Any]:
     for exp in profile.get("experiencias", []):
         if not exp.get("id"):
             exp["id"] = _uid()
+    for proj in profile.get("proyectos", []):
+        if not proj.get("id"):
+            proj["id"] = _uid()
     for edu in profile.get("educacion", []):
         if not edu.get("id"):
             edu["id"] = _uid()
